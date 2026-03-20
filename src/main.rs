@@ -1,50 +1,150 @@
 use runbot::prelude::*;
-use runbot::re_export::anyhow::Result;
 use runbot::re_export::tokio;
-use runbot::re_export::tracing::info;
+use runbot::re_export::tracing::{info, error};
 use std::sync::Arc;
 use tracing_subscriber::{fmt, EnvFilter};
+use async_trait::async_trait;
+
+mod error;
+mod config;
+mod db;
+mod llm;
+mod bot;
+
+use config::ConfigLoader;
+use db::DbConnection;
+use bot::{MessageHandler, CommandRegistry, PingCommand, HelpCommand};
+
+struct RustrbotMessageProcessor {
+    handler: Arc<MessageHandler>,
+}
+
+impl std::fmt::Debug for RustrbotMessageProcessor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RustrbotMessageProcessor").finish()
+    }
+}
+
+impl RustrbotMessageProcessor {
+    fn new(handler: Arc<MessageHandler>) -> Self {
+        Self { handler }
+    }
+}
+
+#[async_trait]
+impl MessageProcessor for RustrbotMessageProcessor {
+    fn id(&self) -> &'static str {
+        "rustrbot_message_processor"
+    }
+
+    async fn process_message(
+        &self,
+        bot_ctx: Arc<BotContext>,
+        msg: &Message,
+    ) -> anyhow::Result<bool> {
+        match self.handler.handle_message(bot_ctx.clone(), msg).await {
+            Ok(handled) => Ok(handled),
+            Err(e) => {
+                error!("处理消息失败: {}", e);
+                Ok(false)
+            }
+        }
+    }
+}
+
+struct LogPostProcessor;
+
+impl std::fmt::Debug for LogPostProcessor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LogPostProcessor").finish()
+    }
+}
+
+#[async_trait]
+impl PostProcessor for LogPostProcessor {
+    fn id(&self) -> &'static str {
+        "log_post_processor"
+    }
+
+    async fn process_post(
+        &self,
+        _bot_ctx: Arc<BotContext>,
+        post: &Post,
+    ) -> anyhow::Result<bool> {
+        match post {
+            Post::Message(msg) => {
+                info!("[Message] user_id: {}, message: {:?}", msg.user_id, msg.raw_message);
+            }
+            Post::Notice(notice) => {
+                info!("[Notice] {:?}", notice);
+            }
+            Post::Request(req) => {
+                info!("[Request] {:?}", req);
+            }
+            Post::MetaEvent(_meta) => {}
+            Post::Response(resp) => {
+                info!("[Response] {:?}", resp);
+            }
+            Post::MessageSent(msg) => {
+                info!("[MessageSent] {:?}", msg);
+            }
+            Post::Unknown(value) => {
+                info!("[Unknown] {:?}", value);
+            }
+        }
+        Ok(false)
+    }
+}
 
 #[tokio::main]
 async fn main() {
     fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("debug,runbot=off"))
+                .unwrap_or_else(|_| EnvFilter::new("info,runbot=off"))
         )
         .init();
+
+    let config_loader = ConfigLoader::new("config");
+    
+    let (base_config, llm_config, personas) = match config_loader.load_all() {
+        Ok(configs) => configs,
+        Err(e) => {
+            error!("加载配置失败: {}", e);
+            return;
+        }
+    };
+
+    let db = match DbConnection::new(std::path::Path::new("data")) {
+        Ok(db) => db,
+        Err(e) => {
+            error!("初始化数据库失败: {}", e);
+            return;
+        }
+    };
+
+    let mut command_registry = CommandRegistry::new();
+    command_registry.register(Arc::new(PingCommand));
+    command_registry.register(Arc::new(HelpCommand::new(&command_registry)));
+    
+    let handler = Arc::new(MessageHandler::new(
+        base_config.clone(),
+        llm_config,
+        personas,
+        db,
+        Arc::new(command_registry),
+    ));
+
+    let message_processor: Box<dyn MessageProcessor> = Box::new(RustrbotMessageProcessor::new(handler.clone()));
+    let log_processor: Box<dyn PostProcessor> = Box::new(LogPostProcessor);
+
     let server = BotServerBuilder::new()
-        .bind("0.0.0.0:39393")
-        .add_processor(LOG_POST_PROCESSOR_FN)
+        .bind(&format!("{}:{}", base_config.server.host, base_config.server.port))
+        .add_processor(log_processor)
+        .add_processor(message_processor)
         .build()
         .unwrap();
-    loop_server(server).await.unwrap();
-}
 
-#[processor]
-pub async fn log_post_processor_fn(_bot_ctx: Arc<BotContext>, post: &Post) -> Result<bool> {
-    match post {
-        Post::Message(msg) => {
-            info!("[Message] user_id: {}, message: {:?}", msg.user_id, msg.raw_message);
-        }
-        Post::Notice(notice) => {
-            info!("[Notice] {:?}", notice);
-        }
-        Post::Request(req) => {
-            info!("[Request] {:?}", req);
-        }
-        Post::MetaEvent(meta) => {
-            // info!("[MetaEvent] {:?}", meta);
-        }
-        Post::Response(resp) => {
-            info!("[Response] {:?}", resp);
-        }
-        Post::MessageSent(msg) => {
-            info!("[MessageSent] {:?}", msg);
-        }
-        Post::Unknown(value) => {
-            info!("[Unknown] {:?}", value);
-        }
-    }
-    Ok(false)
+    info!("Rustrbot 启动成功，监听 {}:{}", base_config.server.host, base_config.server.port);
+    loop_server(server).await.unwrap();
 }
