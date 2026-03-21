@@ -1,10 +1,10 @@
-pub mod provider;
-pub mod openai;
-pub mod message;
-pub mod think;
 pub mod context;
+pub mod message;
+pub mod openai;
+pub mod provider;
+pub mod think;
 
-pub use provider::LlmProviderFactory;
-pub use message::{ChatMessage, MessageContent, OpenAIMessage};
-pub use openai::OpenAiProvider;
 pub use context::{ContextManager, MemoryManager};
+pub use message::{ChatMessage, MessageContent, OpenAIMessage, ToolCallRequest};
+pub use openai::{ChatCompletionResponse, FunctionCall, OpenAiProvider, ToolCall, ToolCallResult};
+pub use provider::LlmProviderFactory;

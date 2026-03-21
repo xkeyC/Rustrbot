@@ -74,15 +74,19 @@ impl ConfigLoader {
 
     fn load_base_config(&self) -> Result<BaseConfig> {
         let config_file = self.config_dir.join("config.toml");
-        let content = std::fs::read_to_string(config_file)?;
-        let config: BaseConfig = toml::from_str(&content)?;
+        let content = std::fs::read_to_string(&config_file)?;
+        let config: BaseConfig = toml::from_str(&content).map_err(|e| {
+            RustrbotError::Config(format!("解析 {} 失败: {}", config_file.display(), e,))
+        })?;
         Ok(config)
     }
 
     fn load_llm_provider_config(&self) -> Result<LlmProviderConfig> {
         let config_file = self.config_dir.join("llm_provider.toml");
-        let content = std::fs::read_to_string(config_file)?;
-        let config: LlmProviderConfig = toml::from_str(&content)?;
+        let content = std::fs::read_to_string(&config_file)?;
+        let config: LlmProviderConfig = toml::from_str(&content).map_err(|e| {
+            RustrbotError::Config(format!("解析 {} 失败: {}", config_file.display(), e,))
+        })?;
         Ok(config)
     }
 
@@ -93,13 +97,14 @@ impl ConfigLoader {
         for entry in std::fs::read_dir(&persona_dir)? {
             let entry = entry?;
             let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) == Some("toml") {
-                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            if path.extension().and_then(|s| s.to_str()) == Some("toml")
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                     let content = std::fs::read_to_string(&path)?;
-                    let persona: PersonaConfig = toml::from_str(&content)?;
+                    let persona: PersonaConfig = toml::from_str(&content).map_err(|e| {
+                        RustrbotError::Config(format!("解析 {} 失败: {}", path.display(), e,))
+                    })?;
                     personas.insert(stem.to_string(), persona);
                 }
-            }
         }
 
         Ok(personas)
@@ -113,8 +118,10 @@ impl ConfigLoader {
         if !persona_file.exists() {
             return Err(RustrbotError::PersonaNotFound(persona_id.to_string()));
         }
-        let content = std::fs::read_to_string(persona_file)?;
-        let persona: PersonaConfig = toml::from_str(&content)?;
+        let content = std::fs::read_to_string(&persona_file)?;
+        let persona: PersonaConfig = toml::from_str(&content).map_err(|e| {
+            RustrbotError::Config(format!("解析 {} 失败: {}", persona_file.display(), e,))
+        })?;
         Ok(persona)
     }
 

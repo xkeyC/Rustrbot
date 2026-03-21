@@ -1,10 +1,10 @@
-use async_trait::async_trait;
-use tracing::{info, warn};
 use crate::config::{LlmProviderConfig, PersonaConfig};
 use crate::db::DbConnection;
-use crate::error::{RustrbotError, Result};
+use crate::error::{Result, RustrbotError};
 use crate::llm::ChatMessage;
 use crate::llm::OpenAiProvider;
+use async_trait::async_trait;
+use tracing::{info, warn};
 
 #[async_trait]
 pub trait LlmProvider: Send + Sync {
@@ -20,7 +20,11 @@ pub struct LlmProviderFactory {
 }
 
 impl LlmProviderFactory {
-    pub fn new(llm_config: LlmProviderConfig, fallback_duration: u64, request_timeout: u64) -> Self {
+    pub fn new(
+        llm_config: LlmProviderConfig,
+        fallback_duration: u64,
+        request_timeout: u64,
+    ) -> Self {
         Self {
             llm_config,
             fallback_duration,
@@ -28,18 +32,52 @@ impl LlmProviderFactory {
         }
     }
 
-    pub fn create_provider(&self, provider_id: &str, model_id: &str) -> Result<Box<dyn LlmProvider>> {
-        let (provider, model) = self.llm_config
+    pub fn create_provider(
+        &self,
+        provider_id: &str,
+        model_id: &str,
+    ) -> Result<Box<dyn LlmProvider>> {
+        let (provider, model) = self
+            .llm_config
             .get_provider_model(provider_id, model_id)
-            .ok_or_else(|| RustrbotError::ProviderNotFound(format!("{}/{}", provider_id, model_id)))?;
+            .ok_or_else(|| {
+                RustrbotError::ProviderNotFound(format!("{}/{}", provider_id, model_id))
+            })?;
 
         match provider.provider_type.as_str() {
-            "openai_compatible" => Ok(Box::new(OpenAiProvider::new(provider, model, self.request_timeout))),
-            _ => Err(RustrbotError::ProviderNotFound(format!("未知的 provider 类型: {}", provider.provider_type))),
+            "openai_compatible" => Ok(Box::new(OpenAiProvider::new(
+                provider,
+                model,
+                self.request_timeout,
+            ))),
+            _ => Err(RustrbotError::ProviderNotFound(format!(
+                "未知的 provider 类型: {}",
+                provider.provider_type
+            ))),
         }
     }
 
-    pub fn get_provider_list(&self, persona: &PersonaConfig, base_providers: &[String]) -> Vec<(String, String)> {
+    /// Create an OpenAI-compatible provider (for tool calling support)
+    pub fn create_openai_provider(
+        &self,
+        provider_id: &str,
+        model_id: &str,
+    ) -> Result<OpenAiProvider> {
+        let (provider, model) = self
+            .llm_config
+            .get_provider_model(provider_id, model_id)
+            .ok_or_else(|| {
+                RustrbotError::ProviderNotFound(format!("{}/{}", provider_id, model_id))
+            })?;
+
+        Ok(OpenAiProvider::new(provider, model, self.request_timeout))
+    }
+
+    pub fn get_provider_list(
+        &self,
+        persona: &PersonaConfig,
+        base_providers: &[String],
+    ) -> Vec<(String, String)> {
         let providers = if !persona.llm_providers.is_empty() {
             &persona.llm_providers
         } else {
@@ -68,9 +106,9 @@ impl LlmProviderFactory {
         fallback_duration: u64,
     ) -> Result<String> {
         // 检查是否有备用状态
-        if let Some(fallback_provider) = db.get_conversation_fallback_provider(conversation_id)? {
-            if let Some((provider_id, model_id)) = fallback_provider.split_once('/') {
-                if let Ok(provider) = self.create_provider(provider_id, model_id) {
+        if let Some(fallback_provider) = db.get_conversation_fallback_provider(conversation_id)?
+            && let Some((provider_id, model_id)) = fallback_provider.split_once('/')
+                && let Ok(provider) = self.create_provider(provider_id, model_id) {
                     info!("使用备用 provider: {}/{}", provider_id, model_id);
                     match provider.chat(messages, 0).await {
                         Ok(response) => return Ok(response),
@@ -80,8 +118,6 @@ impl LlmProviderFactory {
                         }
                     }
                 }
-            }
-        }
 
         // 按顺序尝试每个 provider
         for (i, (provider_id, model_id)) in provider_list.iter().enumerate() {
@@ -93,7 +129,11 @@ impl LlmProviderFactory {
                     // 如果不是第一个 provider，记录备用状态
                     if i > 0 {
                         let fallback_id = format!("{}/{}", provider_id, model_id);
-                        db.update_conversation_provider(conversation_id, &fallback_id, fallback_duration)?;
+                        db.update_conversation_provider(
+                            conversation_id,
+                            &fallback_id,
+                            fallback_duration,
+                        )?;
                         info!("设置备用 provider: {}", fallback_id);
                     } else {
                         db.clear_conversation_fallback(conversation_id)?;

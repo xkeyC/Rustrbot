@@ -26,7 +26,14 @@ pub struct ContextBuilder {
     reference_context: Option<String>,
     user_info: Option<UserInfo>,
     group_info: Option<GroupInfo>,
+    group_chat_context: Option<String>,
     enable_time_awareness: bool,
+}
+
+impl Default for ContextBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ContextBuilder {
@@ -40,6 +47,7 @@ impl ContextBuilder {
             reference_context: None,
             user_info: None,
             group_info: None,
+            group_chat_context: None,
             enable_time_awareness: true,
         }
     }
@@ -84,6 +92,11 @@ impl ContextBuilder {
         self
     }
 
+    pub fn group_chat_context(mut self, context: Option<String>) -> Self {
+        self.group_chat_context = context;
+        self
+    }
+
     pub fn time_awareness(mut self, enabled: bool) -> Self {
         self.enable_time_awareness = enabled;
         self
@@ -94,22 +107,48 @@ impl ContextBuilder {
 
         let mut full_system = self.system_prompt;
 
+        // System reminders wrapped in XML tags (AstrBot pattern)
+        let mut reminders = Vec::new();
+
         if self.enable_time_awareness {
             let now = chrono::Local::now();
             let time_str = now.format("%Y-%m-%d %H:%M:%S %A").to_string();
-            full_system.push_str(&format!("\n\n[当前时间]: {}", time_str));
+            reminders.push(format!("Current datetime: {}", time_str));
+        }
+
+        if let Some(ref user) = self.user_info {
+            let display_name = if user.card.is_empty() {
+                &user.nickname
+            } else {
+                &user.card
+            };
+            reminders.push(format!(
+                "User ID: {}, Nickname: {}",
+                user.user_id, display_name
+            ));
         }
 
         if let Some(ref group) = self.group_info {
-            full_system.push_str(&format!("\n\n[群聊信息]: 群号 {}", group.group_id));
+            reminders.push(format!("Group ID: {}", group.group_id));
+        }
+
+        if !reminders.is_empty() {
+            full_system.push_str(&format!(
+                "\n<system_reminder>\n{}\n</system_reminder>",
+                reminders.join("\n")
+            ));
+        }
+
+        if let Some(ref ctx) = self.group_chat_context {
+            full_system.push_str(&format!("\n[群聊上下文]:\n{}", ctx));
         }
 
         if let Some(ref_ctx) = self.reference_context {
-            full_system.push_str(&format!("\n\n[引用消息上下文]:\n{}", ref_ctx));
+            full_system.push_str(&format!("\n[引用消息上下文]:\n{}", ref_ctx));
         }
 
         if let Some(mem) = self.memory {
-            full_system.push_str(&format!("\n\n[会话记忆]:\n{}", mem));
+            full_system.push_str(&format!("\n[会话记忆]:\n{}", mem));
         }
 
         messages.push(ChatMessage::system(&full_system));

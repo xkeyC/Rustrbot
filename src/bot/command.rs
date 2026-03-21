@@ -1,8 +1,11 @@
+use anyhow::Result;
+use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
-use runbot::prelude::*;
-use async_trait::async_trait;
-use anyhow::Result;
+use tracing::error;
+
+use super::event::EventContext;
+use crate::error::Result as RustrResult;
 
 pub type CommandResult = Result<bool>;
 
@@ -10,7 +13,7 @@ pub type CommandResult = Result<bool>;
 pub trait Command: Send + Sync {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
-    async fn execute(&self, args: &[&str], msg: &Message, bot_ctx: Arc<BotContext>) -> CommandResult;
+    async fn execute(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult;
 }
 
 pub struct CommandRegistry {
@@ -63,23 +66,8 @@ impl Command for PingCommand {
         "检查 bot 是否在线"
     }
 
-    async fn execute(&self, _args: &[&str], msg: &Message, bot_ctx: Arc<BotContext>) -> CommandResult {
-        let target_id = if msg.group_id != 0 {
-            msg.group_id
-        } else {
-            msg.user_id
-        };
-
-        match msg.message_type {
-            MessageType::Group => {
-                bot_ctx.send_group_message(target_id, "pong").await?;
-            }
-            MessageType::Private => {
-                bot_ctx.send_private_message(target_id, "pong").await?;
-            }
-            _ => return Ok(false),
-        }
-
+    async fn execute(&self, _args: &[&str], event_ctx: &EventContext) -> CommandResult {
+        event_ctx.send_message("pong").await;
         Ok(true)
     }
 }
@@ -110,28 +98,41 @@ impl Command for HelpCommand {
         "显示帮助信息"
     }
 
-    async fn execute(&self, _args: &[&str], msg: &Message, bot_ctx: Arc<BotContext>) -> CommandResult {
+    async fn execute(&self, _args: &[&str], event_ctx: &EventContext) -> CommandResult {
         let mut help = String::from("可用指令:\n");
         for (name, desc) in &self.commands {
             help.push_str(&format!("  {} - {}\n", name, desc));
         }
 
-        let target_id = if msg.group_id != 0 {
-            msg.group_id
-        } else {
-            msg.user_id
-        };
-
-        match msg.message_type {
-            MessageType::Group => {
-                bot_ctx.send_group_message(target_id, help).await?;
-            }
-            MessageType::Private => {
-                bot_ctx.send_private_message(target_id, help).await?;
-            }
-            _ => return Ok(false),
-        }
-
+        event_ctx.send_message(&help).await;
         Ok(true)
     }
+}
+
+pub async fn handle(
+    registry: &CommandRegistry,
+    content: &str,
+    event_ctx: &EventContext,
+) -> RustrResult<bool> {
+    let parts: Vec<&str> = content.splitn(2, ' ').collect();
+    let cmd_name = parts[0].to_lowercase();
+    let args = if parts.len() > 1 { parts[1] } else { "" };
+
+    if let Some(cmd) = registry.get(&cmd_name) {
+        let args_vec: Vec<&str> = if args.is_empty() {
+            vec![]
+        } else {
+            args.split_whitespace().collect()
+        };
+
+        match cmd.execute(&args_vec, event_ctx).await {
+            Ok(handled) => return Ok(handled),
+            Err(e) => {
+                error!("指令 {} 执行失败: {}", cmd_name, e);
+                return Ok(false);
+            }
+        }
+    }
+
+    Ok(false)
 }

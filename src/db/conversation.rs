@@ -1,5 +1,6 @@
 use crate::db::DbConnection;
 use crate::error::Result;
+use tracing::info;
 
 #[derive(Debug, Clone)]
 pub struct Conversation {
@@ -111,5 +112,38 @@ impl DbConnection {
             (Some(provider), Some(until)) if now < until => Ok(Some(provider)),
             _ => Ok(None),
         }
+    }
+
+    pub fn verify_conversations_schema(&self) -> Result<()> {
+        info!("自检表: conversations");
+        self.check_table_exists("conversations")?;
+        self.check_table_columns(
+            "conversations",
+            &[
+                ("id", "TEXT", true),
+                ("persona_id", "TEXT", false),
+                ("current_provider", "TEXT", false),
+                ("fallback_until", "INTEGER", false),
+                ("created_at", "INTEGER", true),
+                ("updated_at", "INTEGER", true),
+                ("deleted_at", "INTEGER", false),
+            ],
+        )?;
+        self.check_index_exists("idx_conversations_deleted")?;
+        Ok(())
+    }
+
+    pub fn verify_conversation_memory_schema(&self) -> Result<()> {
+        info!("自检表: conversation_memory");
+        self.check_table_exists("conversation_memory")?;
+        self.check_table_columns(
+            "conversation_memory",
+            &[
+                ("conversation_id", "TEXT", true),
+                ("content", "TEXT", true),
+                ("updated_at", "INTEGER", true),
+            ],
+        )?;
+        Ok(())
     }
 }

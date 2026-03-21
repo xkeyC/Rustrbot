@@ -34,6 +34,15 @@ pub enum RustrbotError {
 
     #[error("TOML 序列化错误: {0}")]
     TomlSer(#[from] toml::ser::Error),
+
+    #[error("工具错误: {0}")]
+    ToolError(String),
+}
+
+impl From<anyhow::Error> for RustrbotError {
+    fn from(err: anyhow::Error) -> Self {
+        RustrbotError::ToolError(err.to_string())
+    }
 }
 
 pub type Result<T> = std::result::Result<T, RustrbotError>;

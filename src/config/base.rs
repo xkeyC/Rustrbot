@@ -5,8 +5,12 @@ pub struct BaseConfig {
     pub bot: BotConfig,
     pub conversation: ConversationConfig,
     pub context: ContextConfig,
+    #[serde(default)]
+    pub messages_cache: MessagesCacheConfig,
     pub server: ServerConfig,
     pub log: LogConfig,
+    #[serde(default)]
+    pub admin: AdminConfig,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -19,6 +23,18 @@ pub struct BotConfig {
     pub request_timeout: u64,
     pub max_retries: u32,
     pub retry_delay: u64,
+    #[serde(default = "default_max_chat_iterations")]
+    pub max_chat_iterations: usize,
+}
+
+fn default_max_chat_iterations() -> usize {
+    5
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
+pub struct AdminConfig {
+    #[serde(default)]
+    pub admin_ids: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -60,6 +76,21 @@ pub struct LogConfig {
     pub runbot_log: bool,
 }
 
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
+pub struct MessagesCacheConfig {
+    #[serde(default)]
+    pub enabled: bool,
+
+    #[serde(default = "default_cache_max_messages")]
+    pub max_messages_per_session: usize,
+
+    #[serde(default = "default_cache_context_count")]
+    pub context_count: usize,
+
+    #[serde(default = "default_true")]
+    pub include_sender_info: bool,
+}
+
 fn default_max_history() -> usize {
     20
 }
@@ -70,6 +101,14 @@ fn default_compression_threshold() -> f64 {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_cache_max_messages() -> usize {
+    1000
+}
+
+fn default_cache_context_count() -> usize {
+    50
 }
 
 impl Default for ContextConfig {
@@ -95,11 +134,13 @@ impl Default for BaseConfig {
                 request_timeout: 60,
                 max_retries: 2,
                 retry_delay: 1,
+                max_chat_iterations: 5,
             },
             conversation: ConversationConfig {
                 max_messages: 10000,
             },
             context: ContextConfig::default(),
+            messages_cache: MessagesCacheConfig::default(),
             server: ServerConfig {
                 host: "0.0.0.0".to_string(),
                 port: 39393,
@@ -108,6 +149,7 @@ impl Default for BaseConfig {
                 level: "info".to_string(),
                 runbot_log: false,
             },
+            admin: AdminConfig::default(),
         }
     }
 }

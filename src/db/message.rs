@@ -1,5 +1,6 @@
 use crate::db::DbConnection;
 use crate::error::Result;
+use tracing::info;
 
 #[derive(Debug, Clone)]
 pub struct Message {
@@ -140,5 +141,26 @@ impl DbConnection {
 
         result.reverse();
         Ok(result)
+    }
+
+    pub fn verify_messages_schema(&self) -> Result<()> {
+        info!("自检表: messages");
+        self.check_table_exists("messages")?;
+        self.check_table_columns(
+            "messages",
+            &[
+                ("id", "INTEGER", true),
+                ("conversation_id", "TEXT", true),
+                ("role", "TEXT", true),
+                ("content", "TEXT", false),
+                ("raw", "TEXT", true),
+                ("message_id", "INTEGER", false),
+                ("user_id", "INTEGER", false),
+                ("created_at", "INTEGER", true),
+            ],
+        )?;
+        self.check_index_exists("idx_messages_conversation")?;
+        self.check_index_exists("idx_messages_user")?;
+        Ok(())
     }
 }

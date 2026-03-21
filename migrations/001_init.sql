@@ -34,3 +34,16 @@ CREATE TABLE IF NOT EXISTS conversation_memory (
     updated_at INTEGER NOT NULL,
     FOREIGN KEY (conversation_id) REFERENCES conversations(id)
 );
+
+-- 群消息缓存表
+CREATE TABLE IF NOT EXISTS messages_cache (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    nickname TEXT NOT NULL DEFAULT '',
+    card TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_cache_session ON messages_cache(session_id, created_at);
