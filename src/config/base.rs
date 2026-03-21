@@ -37,10 +37,16 @@ pub struct BotConfig {
     pub retry_delay: u64,
     #[serde(default = "default_max_chat_iterations")]
     pub max_chat_iterations: usize,
+    #[serde(default = "default_max_tool_result_length")]
+    pub max_tool_result_length: usize,
 }
 
 fn default_max_chat_iterations() -> usize {
     5
+}
+
+fn default_max_tool_result_length() -> usize {
+    16384
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, Default)]
@@ -147,6 +153,7 @@ impl Default for BaseConfig {
                 max_retries: 2,
                 retry_delay: 1,
                 max_chat_iterations: 5,
+                max_tool_result_length: 16384,
             },
             conversation: ConversationConfig {
                 max_messages: 10000,

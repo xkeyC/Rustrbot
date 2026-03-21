@@ -6,8 +6,7 @@ use rmcp::{
     ClientHandler, ServiceExt,
     model::{
         CallToolRequestParams, ClientCapabilities, ClientInfo, CreateMessageRequestParams,
-        CreateMessageResult, ErrorData, Implementation, ProgressNotificationParam, Role,
-        SamplingMessage,
+        CreateMessageResult, ErrorData, Implementation, ProgressNotificationParam, SamplingMessage,
     },
     service::{NotificationContext, RequestContext, RoleClient, RunningService},
     transport::{
@@ -103,17 +102,11 @@ impl ClientHandler for RustrbotClientHandler {
     ) -> Result<CreateMessageResult, ErrorData> {
         tracing::info!("Received sampling request: {:?}", params);
         // Return a mock response - override this for real LLM integration
-        Ok(CreateMessageResult {
-            model: "rustrbot".to_string(),
-            stop_reason: Some(CreateMessageResult::STOP_REASON_END_TURN.to_string()),
-            message: SamplingMessage {
-                role: Role::Assistant,
-                content: rmcp::model::SamplingContent::Single(
-                    rmcp::model::SamplingMessageContent::text("Sampling not configured"),
-                ),
-                meta: None,
-            },
-        })
+        Ok(CreateMessageResult::new(
+            SamplingMessage::assistant_text("Sampling not configured"),
+            "rustrbot".to_string(),
+        )
+        .with_stop_reason(CreateMessageResult::STOP_REASON_END_TURN.to_string()))
     }
 
     async fn on_progress(
@@ -141,19 +134,10 @@ impl ClientHandler for RustrbotClientHandler {
     }
 
     fn get_info(&self) -> ClientInfo {
-        ClientInfo {
-            meta: None,
-            protocol_version: rmcp::model::ProtocolVersion::default(),
-            capabilities: ClientCapabilities::default(),
-            client_info: Implementation {
-                name: "rustrbot".to_string(),
-                title: None,
-                version: env!("CARGO_PKG_VERSION").to_string(),
-                description: None,
-                icons: None,
-                website_url: None,
-            },
-        }
+        ClientInfo::new(
+            ClientCapabilities::default(),
+            Implementation::new("rustrbot".to_string(), env!("CARGO_PKG_VERSION").to_string()),
+        )
     }
 }
 
@@ -336,12 +320,8 @@ impl McpClient {
 
         let args_map = arguments.as_object().cloned().unwrap_or_default();
 
-        let call_request = CallToolRequestParams {
-            meta: None,
-            name: tool_name.to_string().into(),
-            arguments: Some(args_map),
-            task: None,
-        };
+        let call_request = CallToolRequestParams::new(tool_name.to_string())
+            .with_arguments(args_map);
 
         let result = client.call_tool(call_request).await.inspect_err(|e| {
             warn!(

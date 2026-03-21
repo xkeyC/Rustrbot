@@ -200,6 +200,7 @@ pub async fn handle(
             tool_manager,
             mcp_manager,
             base_config.bot.max_chat_iterations,
+            base_config.bot.max_tool_result_length,
             event_ctx,
         )
         .await?
@@ -266,6 +267,7 @@ async fn handle_with_tools(
     tool_manager: &ToolManager,
     mcp_manager: &McpClientManager,
     max_iterations: usize,
+    max_tool_result_length: usize,
     event_ctx: &EventContext,
 ) -> Result<String> {
     let provider = llm_factory.create_openai_provider(&provider_list[0].0, &provider_list[0].1)?;
@@ -289,10 +291,18 @@ async fn handle_with_tools(
         iteration += 1;
         tracing::info!("工具调用迭代 {}/{}", iteration, max_iterations);
 
-        let response = provider
-            .chat_with_tools_forced(messages, &all_tools, 0)
-            .await
-            .map_err(|e| RustrbotError::LlmRequest(format!("LLM 请求失败: {}", e)))?;
+        let response = if iteration == 1 {
+            tracing::info!("第一轮: 强制工具调用 (required)");
+            provider
+                .chat_with_tools_forced(messages, &all_tools, 0)
+                .await
+        } else {
+            tracing::info!("后续轮: 自动选择工具 (auto)");
+            provider
+                .chat_with_tools(messages, &all_tools, 0)
+                .await
+        }
+        .map_err(|e| RustrbotError::LlmRequest(format!("LLM 请求失败: {}", e)))?;
 
         let choice = response
             .choices
@@ -440,7 +450,7 @@ async fn handle_with_tools(
                 let tool_response = match result {
                     Ok(content) => {
                         tracing::info!("工具 {} 执行成功, 结果长度={}", tool_name, content.len());
-                        truncate_tool_result(&content, 2000)
+                        truncate_tool_result(&content, max_tool_result_length)
                     }
                     Err(e) => {
                         tracing::warn!("工具 {} 执行失败: {}", tool_name, e);
@@ -478,17 +488,35 @@ fn truncate_tool_result(content: &str, max_len: usize) -> String {
     if content.len() <= max_len {
         return content.to_string();
     }
-    // Safe truncate at UTF-8 character boundary
+
     let truncate_at = content
         .char_indices()
         .map(|(i, _)| i)
         .take_while(|&i| i <= max_len)
         .last()
         .unwrap_or(0);
-    let truncated = &content[..truncate_at];
+
+    let mut truncated = &content[..truncate_at];
+
+    // Try to truncate at a newline boundary for cleaner output
+    if let Some(last_newline) = truncated.rfind('\n') {
+        if last_newline > max_len / 2 {
+            truncated = &content[..last_newline];
+        }
+    }
+
+    // Try to truncate at a space boundary to avoid cutting words
+    if !truncated.ends_with('\n') {
+        if let Some(last_space) = truncated.rfind(' ') {
+            if last_space > max_len / 2 {
+                truncated = &content[..last_space];
+            }
+        }
+    }
+
     format!(
-        "{}\n\n... [结果已截断，原始长度 {} 字符]",
-        truncated,
+        "{}\n\n... [结果已截断，原始长度 {} 字符，可调整 max_tool_result_length 配置]",
+        truncated.trim_end(),
         content.len()
     )
 }
