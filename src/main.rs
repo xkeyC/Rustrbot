@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use runbot::prelude::*;
 use runbot::re_export::tokio;
 use runbot::re_export::tracing::{error, info};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -15,6 +16,35 @@ mod tools;
 use bot::{CommandRegistry, MessageHandler, PingCommand};
 use config::ConfigLoader;
 use db::DbConnection;
+
+struct Args {
+    config_dir: PathBuf,
+    data_dir: PathBuf,
+}
+
+fn parse_args() -> Args {
+    let mut args = std::env::args();
+    let mut config_dir = PathBuf::from("config");
+    let mut data_dir = PathBuf::from("data");
+
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config-dir" | "-c" => {
+                if let Some(path) = args.next() {
+                    config_dir = PathBuf::from(path);
+                }
+            }
+            "--data-dir" | "-d" => {
+                if let Some(path) = args.next() {
+                    data_dir = PathBuf::from(path);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Args { config_dir, data_dir }
+}
 
 struct RustrbotMessageProcessor {
     handler: Arc<MessageHandler>,
@@ -104,7 +134,9 @@ async fn main() {
         )
         .init();
 
-    let config_loader = ConfigLoader::new("config");
+    let args = parse_args();
+
+    let config_loader = ConfigLoader::new(&args.config_dir);
 
     let (base_config, llm_config, personas) = match config_loader.load_all() {
         Ok(configs) => configs,
@@ -114,7 +146,7 @@ async fn main() {
         }
     };
 
-    let db = match DbConnection::new(std::path::Path::new("data")) {
+    let db = match DbConnection::new(&args.data_dir) {
         Ok(db) => db,
         Err(e) => {
             error!("初始化数据库失败: {}", e);
@@ -125,15 +157,13 @@ async fn main() {
     let mut command_registry = CommandRegistry::new(base_config.admin.admin_ids.clone());
     command_registry.register(Arc::new(PingCommand));
 
-    let config_path = std::path::Path::new("config");
-
     let handler = match MessageHandler::new(
         base_config.clone(),
         llm_config,
         personas,
         db,
         command_registry,
-        config_path,
+        &args.config_dir,
     )
     .await
     {
