@@ -164,6 +164,7 @@ async fn main() {
         db,
         command_registry,
         &args.config_dir,
+        &args.data_dir,
     )
     .await
     {

@@ -9,13 +9,13 @@ pub fn get_internal_tools() -> Vec<serde_json::Value> {
             "type": "function",
             "function": {
                 "name": CHAT_CONTINUE_NAME,
-                "description": "Send a message to the user and continue to the next iteration. Use this when you need to deliver partial content before continuing to think or call other tools.",
+                "description": "Send a message to the user and continue to the next iteration. ONLY call this when you have meaningful content to deliver AND need to call more tools afterward. Do NOT call with empty content. If you have finished all work, use chat_complete instead.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "content": {
                             "type": "string",
-                            "description": "The message content to send to the user"
+                            "description": "The message content to send to the user. Must be non-empty."
                         }
                     },
                     "required": ["content"]
@@ -26,13 +26,13 @@ pub fn get_internal_tools() -> Vec<serde_json::Value> {
             "type": "function",
             "function": {
                 "name": CHAT_COMPLETE_NAME,
-                "description": "End the conversation. You MUST call this when you have finished responding to the user's request. Optionally provide a final message.",
+                "description": "End the conversation. Call this ONCE when you have fully responded to the user's request. Include any final message in the content parameter. Do NOT call this multiple times or in separate rounds.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "content": {
                             "type": "string",
-                            "description": "Optional final message to send before completing. Leave empty if you have already sent all necessary content via chat_continue."
+                            "description": "Final message to send. Include all content here; leave empty only if you already sent everything via chat_continue."
                         }
                     },
                     "required": []

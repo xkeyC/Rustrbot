@@ -11,6 +11,18 @@ pub struct BaseConfig {
     pub log: LogConfig,
     #[serde(default)]
     pub admin: AdminConfig,
+    #[serde(default)]
+    pub python_plugin: PythonPluginConfig,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
+pub struct PythonPluginConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub python_path: Option<String>,
+    #[serde(default)]
+    pub use_uv: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -150,6 +162,7 @@ impl Default for BaseConfig {
                 runbot_log: false,
             },
             admin: AdminConfig::default(),
+            python_plugin: PythonPluginConfig::default(),
         }
     }
 }

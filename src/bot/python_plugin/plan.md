@@ -38,8 +38,9 @@ Rustrbot (Rust)
 ├── data/
 │   └── plugins/                   # 用户插件目录
 │       └── my_plugin/
-│           ├── main.py
-│           └── metadata.yaml
+│       |    ├── main.py
+│       |   └── metadata.yaml
+|       python-venv/ # python 虚拟环境，使用 uv 创建，所有插件共享该环境，初始化时安装 astrbot_pyo3_interface 至该路径。
 ├── plugin/
 │   └── plan.md                    # 本文件
 ├── src/bot/
@@ -71,9 +72,9 @@ Rustrbot (Rust)
 - [ ] 1.2 在 `Cargo.toml` 添加 pyo3 依赖：`pyo3 = { version = "0.28.2", features = ["auto-initialize"] }`
 - [ ] 1.3 添加 `pyo3-async-runtimes` 依赖（tokio 兼容 async）
 - [ ] 1.4 实现 `src/bot/python_plugin/venv.rs`：
-  - [ ] `ensure_venv(venv_path, plugin_dir)` — 调用 `uv venv` 创建虚拟环境
-  - [ ] `install_deps(venv_path, requirements_path)` — 调用 `uv pip install -r requirements.txt`
-  - [ ] `get_python_executable(venv_path)` — 返回 venv 中 python 路径
+    - [ ] `ensure_venv(venv_path, plugin_dir)` — 调用 `uv venv` 创建虚拟环境
+    - [ ] `install_deps(venv_path, requirements_path)` — 调用 `uv pip install -r requirements.txt`
+    - [ ] `get_python_executable(venv_path)` — 返回 venv 中 python 路径
 - [ ] 1.5 实现 PYTHONPATH 管理：将 venv site-packages 和 stub 包路径注入 `pyo3::prepare_freethreaded_python()`
 
 ---
@@ -82,17 +83,18 @@ Rustrbot (Rust)
 
 ### 2.1 核心模块 — `astrbot.core.star.star`
 
-- [ ] 2.1.1 `StarMetadata` dataclass（字段：name, author, desc, version, repo, star_cls_type, star_cls, module_path, root_dir_name, reserved, activated, config, display_name）
+- [ ] 2.1.1 `StarMetadata` dataclass（字段：name, author, desc, version, repo, star_cls_type, star_cls, module_path,
+  root_dir_name, reserved, activated, config, display_name）
 - [ ] 2.1.2 全局变量：`star_registry: list[StarMetadata]`, `star_map: dict[str, StarMetadata]`
 
 ### 2.2 核心模块 — `astrbot.core.star.base`（Star 基类）
 
 - [ ] 2.2.1 `Star` 类：
-  - [ ] `__init__(self, context, config=None)`
-  - [ ] `__init_subclass__` — 自动注册到 `star_map` / `star_registry`
-  - [ ] `async initialize(self)` — 空实现
-  - [ ] `async terminate(self)` — 空实现
-  - [ ] `name`, `author` 类属性
+    - [ ] `__init__(self, context, config=None)`
+    - [ ] `__init_subclass__` — 自动注册到 `star_map` / `star_registry`
+    - [ ] `async initialize(self)` — 空实现
+    - [ ] `async terminate(self)` — 空实现
+    - [ ] `name`, `author` 类属性
 
 ### 2.3 事件模型 — `astrbot.core.message.message_event_result`
 
@@ -103,53 +105,53 @@ Rustrbot (Rust)
 - [ ] 2.3.5 `At` 组件（qq, name 字段）
 - [ ] 2.3.6 `Reply` 组件（id 字段）
 - [ ] 2.3.7 `MessageChain` dataclass：
-  - [ ] `chain: list[BaseMessageComponent]`
-  - [ ] `message(self, msg)` — 添加 Plain
-  - [ ] `url_image(self, url)` — 添加 Image
-  - [ ] `at(self, name, qq)` — 添加 At
-  - [ ] `use_t2i(self, flag)` — 设置 t2i 标记
-  - [ ] `get_plain_text(self)` — 提取纯文本
+    - [ ] `chain: list[BaseMessageComponent]`
+    - [ ] `message(self, msg)` — 添加 Plain
+    - [ ] `url_image(self, url)` — 添加 Image
+    - [ ] `at(self, name, qq)` — 添加 At
+    - [ ] `use_t2i(self, flag)` — 设置 t2i 标记
+    - [ ] `get_plain_text(self)` — 提取纯文本
 - [ ] 2.3.8 `EventResultType` enum（CONTINUE, STOP）
 - [ ] 2.3.9 `ResultContentType` enum（GENERAL_RESULT, LLM_RESULT, ...）
 - [ ] 2.3.10 `MessageEventResult(MessageChain)`：
-  - [ ] `stop_event(self)` / `continue_event(self)`
-  - [ ] `is_stopped(self)` — 检查是否停止事件传播
-  - [ ] `set_result_content_type(self, typ)`
+    - [ ] `stop_event(self)` / `continue_event(self)`
+    - [ ] `is_stopped(self)` — 检查是否停止事件传播
+    - [ ] `set_result_content_type(self, typ)`
 
 ### 2.4 事件模型 — `astrbot.core.platform.astr_message_event`
 
 - [ ] 2.4.1 `MessageType` enum（GROUP_MESSAGE, FRIEND_MESSAGE）
 - [ ] 2.4.2 `AstrMessageEvent` 类：
-  - [ ] `__init__(self, ...)` — 接收 Rust 侧通过 PyO3 注入的内部状态
-  - [ ] `get_message_str(self) -> str`
-  - [ ] `get_sender_id(self) -> str`
-  - [ ] `get_sender_name(self) -> str`
-  - [ ] `get_session_id(self) -> str`
-  - [ ] `get_group_id(self) -> str`
-  - [ ] `get_self_id(self) -> str`
-  - [ ] `get_message_type(self) -> MessageType`
-  - [ ] `is_private_chat(self) -> bool`
-  - [ ] `is_admin(self) -> bool`
-  - [ ] `set_result(self, result)` — 存储响应，Rust 侧提取
-  - [ ] `get_result(self) -> MessageEventResult | None`
-  - [ ] `stop_event(self)` / `continue_event(self)` / `is_stopped(self)`
-  - [ ] `make_result(self) -> MessageEventResult`
-  - [ ] `plain_result(self, text) -> MessageEventResult`
-  - [ ] `image_result(self, url) -> MessageEventResult`
-  - [ ] `set_extra(self, key, value)` / `get_extra(self, key, default)`
-  - [ ] `is_at_or_wake_command` 属性（bool）
+    - [ ] `__init__(self, ...)` — 接收 Rust 侧通过 PyO3 注入的内部状态
+    - [ ] `get_message_str(self) -> str`
+    - [ ] `get_sender_id(self) -> str`
+    - [ ] `get_sender_name(self) -> str`
+    - [ ] `get_session_id(self) -> str`
+    - [ ] `get_group_id(self) -> str`
+    - [ ] `get_self_id(self) -> str`
+    - [ ] `get_message_type(self) -> MessageType`
+    - [ ] `is_private_chat(self) -> bool`
+    - [ ] `is_admin(self) -> bool`
+    - [ ] `set_result(self, result)` — 存储响应，Rust 侧提取
+    - [ ] `get_result(self) -> MessageEventResult | None`
+    - [ ] `stop_event(self)` / `continue_event(self)` / `is_stopped(self)`
+    - [ ] `make_result(self) -> MessageEventResult`
+    - [ ] `plain_result(self, text) -> MessageEventResult`
+    - [ ] `image_result(self, url) -> MessageEventResult`
+    - [ ] `set_extra(self, key, value)` / `get_extra(self, key, default)`
+    - [ ] `is_at_or_wake_command` 属性（bool）
 
 ### 2.5 Filter 系统 — `astrbot.core.star.filter`
 
 - [ ] 2.5.1 `HandlerFilter` 抽象基类：`filter(self, event, cfg) -> bool`
 - [ ] 2.5.2 `CommandFilter(HandlerFilter)`：
-  - [ ] `__init__(self, command_name, alias=None, handler_md=None, parent_command_names=None)`
-  - [ ] `filter(self, event, cfg)` — 匹配指令名，解析参数
-  - [ ] `get_complete_command_names(self)` — 返回完整指令名列表
+    - [ ] `__init__(self, command_name, alias=None, handler_md=None, parent_command_names=None)`
+    - [ ] `filter(self, event, cfg)` — 匹配指令名，解析参数
+    - [ ] `get_complete_command_names(self)` — 返回完整指令名列表
 - [ ] 2.5.3 `CommandGroupFilter(HandlerFilter)`：
-  - [ ] `__init__(self, group_name, alias=None, parent_group=None)`
-  - [ ] `add_sub_command_filter(self, filter)`
-  - [ ] `filter(self, event, cfg)` — 匹配指令组
+    - [ ] `__init__(self, group_name, alias=None, parent_group=None)`
+    - [ ] `add_sub_command_filter(self, filter)`
+    - [ ] `filter(self, event, cfg)` — 匹配指令组
 - [ ] 2.5.4 `RegexFilter(HandlerFilter)`：正则匹配
 - [ ] 2.5.5 `PermissionType` enum（ADMIN, MEMBER）+ `PermissionTypeFilter`
 - [ ] 2.5.6 `EventMessageType` enum + `EventMessageTypeFilter`
@@ -158,7 +160,7 @@ Rustrbot (Rust)
 ### 2.6 注册系统 — `astrbot.core.star.register`
 
 - [ ] 2.6.1 `StarHandlerMetadata` dataclass：
-  - [ ] fields: event_type, handler_full_name, handler_name, handler_module_path, handler, event_filters, desc
+    - [ ] fields: event_type, handler_full_name, handler_name, handler_module_path, handler, event_filters, desc
 - [ ] 2.6.2 `star_handlers_registry` — 全局 handler 注册表
 - [ ] 2.6.3 `register_command()` 装饰器 → 创建 `CommandFilter` + 注册 handler
 - [ ] 2.6.4 `register_command_group()` 装饰器 → 创建 `CommandGroupFilter` + 返回 `RegisteringCommandable`
@@ -172,12 +174,12 @@ Rustrbot (Rust)
 - [ ] 2.7.1 `astrbot.api.star` — 导出 `Star`, `Context`, `StarMetadata`
 - [ ] 2.7.2 `astrbot.api.event` — 导出 `AstrMessageEvent`, `MessageEventResult`
 - [ ] 2.7.3 `astrbot.api.event.filter` — 导出所有 filter 装饰器：
-  - [ ] `command`, `command_group`, `regex`, `permission_type`
-  - [ ] `on_llm_request`, `on_llm_response`, `on_waiting_llm_request`
-  - [ ] `on_decorating_result`, `after_message_sent`
-  - [ ] `on_plugin_loaded`, `on_plugin_unloaded`
-  - [ ] `on_using_llm_tool`, `on_llm_tool_respond`
-  - [ ] `llm_tool`
+    - [ ] `command`, `command_group`, `regex`, `permission_type`
+    - [ ] `on_llm_request`, `on_llm_response`, `on_waiting_llm_request`
+    - [ ] `on_decorating_result`, `after_message_sent`
+    - [ ] `on_plugin_loaded`, `on_plugin_unloaded`
+    - [ ] `on_using_llm_tool`, `on_llm_tool_respond`
+    - [ ] `llm_tool`
 
 ---
 
@@ -240,31 +242,31 @@ Rustrbot (Rust)
 
 - [ ] 4.1.1 封装 `Arc<EventContext>` 引用
 - [ ] 4.1.2 暴露 Python 方法：
-  - [ ] `get_message_str()` → 从 `EventContext.msg()` 获取
-  - [ ] `get_sender_id()` → `EventContext.user_id()`
-  - [ ] `get_sender_name()` → `EventContext.msg().sender.nickname`
-  - [ ] `get_group_id()` → `EventContext.group_id()`
-  - [ ] `is_private_chat()` → `EventContext.is_private()`
-  - [ ] `is_admin()` → 检查 admin_ids
-  - [ ] `set_result(result)` → 存储 `PyMessageEventResult`
-  - [ ] `get_result()` → 返回存储的 result
-  - [ ] `stop_event()` / `continue_event()` / `is_stopped()`
-  - [ ] `make_result()` → 创建空 `PyMessageEventResult`
-  - [ ] `plain_result(text)` → 创建文本 result
-  - [ ] `image_result(url)` → 创建图片 result
-  - [ ] `set_extra(key, value)` / `get_extra(key, default)` — 使用 Python dict
-  - [ ] `is_at_or_wake_command` 属性 → `true`（已通过触发检查）
+    - [ ] `get_message_str()` → 从 `EventContext.msg()` 获取
+    - [ ] `get_sender_id()` → `EventContext.user_id()`
+    - [ ] `get_sender_name()` → `EventContext.msg().sender.nickname`
+    - [ ] `get_group_id()` → `EventContext.group_id()`
+    - [ ] `is_private_chat()` → `EventContext.is_private()`
+    - [ ] `is_admin()` → 检查 admin_ids
+    - [ ] `set_result(result)` → 存储 `PyMessageEventResult`
+    - [ ] `get_result()` → 返回存储的 result
+    - [ ] `stop_event()` / `continue_event()` / `is_stopped()`
+    - [ ] `make_result()` → 创建空 `PyMessageEventResult`
+    - [ ] `plain_result(text)` → 创建文本 result
+    - [ ] `image_result(url)` → 创建图片 result
+    - [ ] `set_extra(key, value)` / `get_extra(key, default)` — 使用 Python dict
+    - [ ] `is_at_or_wake_command` 属性 → `true`（已通过触发检查）
 
 ### 4.2 `PyMessageEventResult`（#[pyclass]）
 
 - [ ] 4.2.1 内部存储 `chain: Vec<String>` (纯文本链) 和 `stopped: bool`
 - [ ] 4.2.2 方法：
-  - [ ] `message(self, text)` — 添加文本
-  - [ ] `url_image(self, url)` — 添加图片（标记）
-  - [ ] `use_t2i(self, flag)`
-  - [ ] `stop_event(self)` → 设置 stopped
-  - [ ] `is_stopped(self)` → 返回 stopped
-  - [ ] `get_plain_text(self)` → 返回合并文本
+    - [ ] `message(self, text)` — 添加文本
+    - [ ] `url_image(self, url)` — 添加图片（标记）
+    - [ ] `use_t2i(self, flag)`
+    - [ ] `stop_event(self)` → 设置 stopped
+    - [ ] `is_stopped(self)` → 返回 stopped
+    - [ ] `get_plain_text(self)` → 返回合并文本
 
 ### 4.3 命令桥接
 
@@ -279,12 +281,12 @@ Rustrbot (Rust)
   }
   ```
 - [ ] 4.3.2 `PythonCommand::execute()`：
-  - [ ] `Python::with_gil()` 获取 GIL
-  - [ ] 创建 `PyAstrMessageEvent`
-  - [ ] 调用 Python handler（async 函数用 `pyo3-async-runtimes`）
-  - [ ] 从 `PyAstrMessageEvent` 提取 result
-  - [ ] 通过 `EventContext.send_message()` 发送响应
-  - [ ] 返回 `CommandResult`
+    - [ ] `Python::with_gil()` 获取 GIL
+    - [ ] 创建 `PyAstrMessageEvent`
+    - [ ] 调用 Python handler（async 函数用 `pyo3-async-runtimes`）
+    - [ ] 从 `PyAstrMessageEvent` 提取 result
+    - [ ] 通过 `EventContext.send_message()` 发送响应
+    - [ ] 返回 `CommandResult`
 
 ---
 
@@ -293,14 +295,16 @@ Rustrbot (Rust)
 ### 5.1 Provider 实体 stub（Python 侧）
 
 - [ ] 5.1.1 `ProviderRequest` dataclass：
-  - [ ] 字段: prompt, session_id, image_urls, func_tool, contexts, system_prompt, conversation, tool_calls_result, model
+    - [ ] 字段: prompt, session_id, image_urls, func_tool, contexts, system_prompt, conversation, tool_calls_result,
+      model
 - [ ] 5.1.2 `LLMResponse` dataclass：
-  - [ ] 字段: role, result_chain, tools_call_args, tools_call_name, tools_call_ids, reasoning_content, completion_text, is_chunk
+    - [ ] 字段: role, result_chain, tools_call_args, tools_call_name, tools_call_ids, reasoning_content,
+      completion_text, is_chunk
 - [ ] 5.1.3 `FunctionTool` dataclass：
-  - [ ] 字段: name, description, parameters, handler, active
+    - [ ] 字段: name, description, parameters, handler, active
 - [ ] 5.1.4 `ToolSet` dataclass：
-  - [ ] 字段: tools: list[FunctionTool]
-  - [ ] 方法: add_tool, remove_tool, get_tool, openai_schema
+    - [ ] 字段: tools: list[FunctionTool]
+    - [ ] 方法: add_tool, remove_tool, get_tool, openai_schema
 
 ### 5.2 LLM Hook 装饰器（Python 侧）
 
@@ -317,24 +321,24 @@ Rustrbot (Rust)
 
 - [ ] 5.3.1 定义 `HookType` enum（对应 EventType）
 - [ ] 5.3.2 `PythonPluginManager::dispatch_hook(hook_type, event, extra_args)`：
-  - [ ] 遍历注册了该 hook 的 Python handler
-  - [ ] 构造参数（PyAstrMessageEvent + 可选 ProviderRequest/LLMResponse）
-  - [ ] 调用 Python handler
-  - [ ] 处理返回值（修改 ProviderRequest / 设置 MessageEventResult）
+    - [ ] 遍历注册了该 hook 的 Python handler
+    - [ ] 构造参数（PyAstrMessageEvent + 可选 ProviderRequest/LLMResponse）
+    - [ ] 调用 Python handler
+    - [ ] 处理返回值（修改 ProviderRequest / 设置 MessageEventResult）
 - [ ] 5.3.3 集成点 — 修改 `handler.rs`：
-  - [ ] 在 LLM 调用前触发 `OnWaitingLLMRequestEvent` / `OnLLMRequestEvent`
-  - [ ] 在 LLM 响应后触发 `OnLLMResponseEvent`
-  - [ ] 在消息发送前触发 `OnDecoratingResultEvent`
-  - [ ] 在消息发送后触发 `OnAfterMessageSentEvent`
-  - [ ] 在工具调用前后触发 `OnUsingLLMToolEvent` / `OnLLMToolRespondEvent`
+    - [ ] 在 LLM 调用前触发 `OnWaitingLLMRequestEvent` / `OnLLMRequestEvent`
+    - [ ] 在 LLM 响应后触发 `OnLLMResponseEvent`
+    - [ ] 在消息发送前触发 `OnDecoratingResultEvent`
+    - [ ] 在消息发送后触发 `OnAfterMessageSentEvent`
+    - [ ] 在工具调用前后触发 `OnUsingLLMToolEvent` / `OnLLMToolRespondEvent`
 
 ### 5.4 Context API（Python 侧）
 
 - [ ] 5.4.1 `Context` 类（Python 协议，Rust 侧实现）：
-  - [ ] `get_config(self, umo=None)` → 返回配置 dict
-  - [ ] `get_all_stars(self)` → 返回已加载插件列表
-  - [ ] `get_registered_star(self, name)` → 返回 StarMetadata
-  - [ ] `send_message(self, session, message_chain)` → 主动发送消息
+    - [ ] `get_config(self, umo=None)` → 返回配置 dict
+    - [ ] `get_all_stars(self)` → 返回已加载插件列表
+    - [ ] `get_registered_star(self, name)` → 返回 StarMetadata
+    - [ ] `send_message(self, session, message_chain)` → 主动发送消息
 
 ---
 
@@ -415,8 +419,8 @@ Rustrbot (Rust)
 
 ```toml
 [dependencies]
-pyo3 = { version = "0.23", features = ["auto-initialize"] }
-pyo3-async-runtimes = { version = "0.23", features = ["tokio-runtime"] }
+pyo3 = { version = "v0.28", features = ["auto-initialize"] }
+pyo3-async-runtimes = { version = "v0.28.2", features = ["tokio-runtime"] }
 ```
 
 ### Python 环境需求

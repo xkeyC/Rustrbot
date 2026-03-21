@@ -3,3 +3,5 @@
 /docs/references_projects
 /config
 /data
+# Python egg info
+*.egg-info/

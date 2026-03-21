@@ -8,6 +8,7 @@ runbot = { path = "packages/runbot/runbot" }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_yaml = "0.9"
 toml = "0.8"
 toml_edit = "0.22"
 rusqlite = { version = "0.32", features = ["bundled"] }
@@ -24,5 +25,10 @@ base64 = "0.22"
 # MCP (Model Context Protocol) support
 rmcp = { version = "0.16.0", features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 
+# Python plugin support (PyO3)
+pyo3 = { version = "0.28", features = ["auto-initialize"] }
+pyo3-async-runtimes = { version = "0.28", features = ["attributes", "tokio-runtime"] }
+
 # Additional utilities
 futures-util = "0.3"
+glob = "0.3"

@@ -1,5 +1,6 @@
 use super::admin_command::AdminCommand;
 use super::event::EventContext;
+use super::python_plugin::PythonPluginManager;
 use super::{cache, command, llm, message_parser};
 use crate::bot::command::CommandRegistry;
 use crate::config::{AdminConfig, BaseConfig, LlmProviderConfig, PersonaConfig};
@@ -22,6 +23,7 @@ pub struct MessageHandler {
     memory_manager: MemoryManager,
     tool_manager: Arc<ToolManager>,
     mcp_manager: McpClientManager,
+    python_plugin_manager: Option<Arc<PythonPluginManager>>,
 }
 
 impl MessageHandler {
@@ -32,6 +34,7 @@ impl MessageHandler {
         db: DbConnection,
         mut command_registry: CommandRegistry,
         config_dir: &std::path::Path,
+        data_dir: &std::path::Path,
     ) -> Result<Self> {
         let llm_factory = LlmProviderFactory::new(
             llm_config.clone(),
@@ -39,17 +42,13 @@ impl MessageHandler {
             base_config.bot.request_timeout,
         );
 
-        // Initialize tool manager
         let tool_manager = Arc::new(ToolManager::new(config_dir));
         tool_manager.init().await?;
 
-        // Register built-in tools
         Self::register_builtin_tools(&tool_manager).await;
 
-        // Initialize MCP client manager
         let mcp_manager = McpClientManager::new();
 
-        // Initialize MCP clients and register tools
         let mcp_config = tool_manager.get_mcp_config().await;
         if !mcp_config.mcp_servers.is_empty() {
             info!(
@@ -57,7 +56,6 @@ impl MessageHandler {
                 mcp_config.mcp_servers.len()
             );
 
-            // Connect to active MCP servers
             match mcp_manager
                 .init_all(&tool_manager, &mcp_config.mcp_servers)
                 .await
@@ -71,13 +69,27 @@ impl MessageHandler {
             }
         }
 
-        // Register admin command
         let admin_cmd = AdminCommand::new(tool_manager.clone());
         command_registry.register(Arc::new(admin_cmd));
 
-        // Register help command (needs to be after all commands are registered)
         let help_cmd = super::command::HelpCommand::new(&command_registry);
         command_registry.register(Arc::new(help_cmd));
+
+        let python_plugin_manager = match super::python_plugin::create_python_plugin_system(
+            config_dir.parent().unwrap_or(config_dir),
+            data_dir,
+            base_config.admin.admin_ids.clone(),
+            &command_registry,
+        ) {
+            Ok(manager) => {
+                info!("Python 插件系统初始化成功");
+                Some(manager)
+            }
+            Err(e) => {
+                warn!("Python 插件系统初始化失败: {}", e);
+                None
+            }
+        };
 
         Ok(Self {
             base_config,
@@ -89,14 +101,13 @@ impl MessageHandler {
             memory_manager: MemoryManager::new(4096),
             tool_manager,
             mcp_manager,
+            python_plugin_manager,
         })
     }
 
-    /// Register built-in tools
     async fn register_builtin_tools(tool_manager: &ToolManager) {
         use crate::tools::ToolSchema;
 
-        // Example: get_current_time tool
         let time_tool = ToolSchema::new("get_current_time", "获取当前时间")
             .with_optional_string_param("timezone", "时区，如 Asia/Shanghai");
 
@@ -107,7 +118,6 @@ impl MessageHandler {
             warn!("Failed to register get_current_time tool: {}", e);
         }
 
-        // Example: echo tool for testing
         let echo_tool = ToolSchema::new("echo", "回显消息，用于测试").with_string_param(
             "message",
             "要回显的消息",
@@ -155,14 +165,26 @@ impl MessageHandler {
             return Ok(true);
         }
 
+        if let Some(ref plugin_manager) = self.python_plugin_manager {
+            let parts: Vec<&str> = content.splitn(2, ' ').collect();
+            let cmd_name = parts[0].to_lowercase();
+            let args: Vec<&str> = if parts.len() > 1 {
+                parts[1].split_whitespace().collect()
+            } else {
+                vec![]
+            };
+
+            if plugin_manager.dispatch_command(&cmd_name, &args, &event_ctx).await? {
+                return Ok(true);
+            }
+        }
+
         let group_chat_context =
             cache::build_group_chat_context(&self.db, &self.base_config.messages_cache, msg);
 
-        // Check if user is admin for tool permissions
         let is_admin =
             AdminConfig::is_admin(&msg.user_id.to_string(), &self.base_config.admin.admin_ids);
 
-        // Get available tools for this user
         let tools = self.tool_manager.get_openai_tools(is_admin).await;
 
         llm::handle(
