@@ -79,10 +79,32 @@ impl PythonPluginManager {
         Python::attach(|py| {
             let sys = py.import("sys")?;
             let path = sys.getattr("path")?;
-            let plugin_dir_str = info.dir.to_string_lossy().to_string();
-            if !path.contains(&plugin_dir_str)? {
-                path.call_method1("insert", (0, plugin_dir_str))?;
+            
+            let site_packages = super::venv::get_site_packages(&self.venv_path)?;
+            let site_packages_str = site_packages.to_string_lossy().to_string();
+            if !path.contains(&site_packages_str)? {
+                info!("添加 site-packages 到 sys.path: {}", site_packages_str);
+                path.call_method1("insert", (0, &site_packages_str))?;
             }
+
+            let stub_abs = if self.stub_path.is_absolute() {
+                self.stub_path.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(&self.stub_path)
+            };
+            let stub_str = stub_abs.to_string_lossy().to_string();
+            if !path.contains(&stub_str)? {
+                path.call_method1("insert", (0, &stub_str))?;
+            }
+
+            let plugin_parent = info.dir.parent().unwrap_or(&info.dir);
+            let plugin_parent_str = plugin_parent.to_string_lossy().to_string();
+            if !path.contains(&plugin_parent_str)? {
+                path.call_method1("insert", (0, plugin_parent_str))?;
+            }
+
+            let path_list: Vec<String> = path.extract()?;
+            info!("sys.path after modifications: {:?}", path_list);
 
             let star_mod = py.import("astrbot.core.star.star")?;
             let star_registry = star_mod.getattr("star_registry")?;
@@ -90,12 +112,15 @@ impl PythonPluginManager {
 
             let before_count: usize = star_registry.call_method0("__len__")?.extract()?;
 
-            let module_name = "main";
-            let py_module = match py.import(module_name) {
+            let plugin_dir_name = info.dir.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("main");
+            let module_name = format!("{}.main", plugin_dir_name);
+            let py_module = match py.import(&module_name) {
                 Ok(m) => Some(m),
                 Err(e) => {
                     let importlib = py.import("importlib")?;
-                    match importlib.call_method1("reload", (py.import(module_name)?,)) {
+                    match importlib.call_method1("reload", (py.import(&module_name)?,)) {
                         Ok(m) => m.cast_into::<PyModule>().ok(),
                         Err(_) => {
                             anyhow::bail!("导入插件模块失败: {}", e);
@@ -157,7 +182,7 @@ impl PythonPluginManager {
         &self,
         py: Python<'_>,
         star_map: &Bound<'_, PyAny>,
-        _plugin_name: &str,
+        plugin_name: &str,
     ) -> Result<Vec<PythonCommandEntry>> {
         let mut commands = Vec::new();
 
@@ -171,6 +196,7 @@ impl PythonPluginManager {
             })
             .collect();
 
+        let expected_module = format!("{}.main", plugin_name);
         for (_module_path, _item) in items {
             let handler_registry = py.import("astrbot.core.star.star_handler")?;
             let registry = handler_registry.getattr("star_handlers_registry")?;
@@ -183,7 +209,7 @@ impl PythonPluginManager {
                     .and_then(|v| v.extract().ok())
                     .unwrap_or_default();
 
-                if handler_module == "main" {
+                if handler_module == expected_module || handler_module == "main" {
                     let handler_name: String = handler
                         .getattr("handler_name")
                         .ok()
@@ -300,9 +326,31 @@ impl PythonPluginManager {
         let is_admin = admin_ids.contains(&sender_id);
         let sender_name = event_ctx.msg().sender.nickname.clone();
         let is_group = event_ctx.msg().group_id != 0;
+        let venv_path = self.venv_path.clone();
+        let stub_path = self.stub_path.clone();
 
         let result = tokio::task::spawn_blocking(move || {
             Python::attach(|py| {
+                let sys = py.import("sys")?;
+                let path = sys.getattr("path")?;
+                
+                let site_packages = super::venv::get_site_packages(&venv_path)
+                    .unwrap_or_else(|_| venv_path.join("Lib").join("site-packages"));
+                let site_packages_str = site_packages.to_string_lossy().to_string();
+                if !path.contains(&site_packages_str)? {
+                    path.call_method1("insert", (0, &site_packages_str))?;
+                }
+
+                let stub_abs = if stub_path.is_absolute() {
+                    stub_path.clone()
+                } else {
+                    std::env::current_dir().unwrap_or_default().join(&stub_path)
+                };
+                let stub_str = stub_abs.to_string_lossy().to_string();
+                if !path.contains(&stub_str)? {
+                    path.call_method1("insert", (0, &stub_str))?;
+                }
+
                 let mut py_event = PyAstrMessageEvent::new(
                     message_str,
                     sender_id,
@@ -332,32 +380,23 @@ impl PythonPluginManager {
                 let star_map = star_mod.getattr("star_map")?;
                 let star_metadata = star_map.get_item(&handler_module_path)?;
 
-                let star_instance = if star_metadata.is_none() {
+                if star_metadata.is_none() {
                     return Ok::<Option<String>, anyhow::Error>(None);
-                } else {
-                    let star_cls_attr = star_metadata.getattr("star_cls")?;
-                    if star_cls_attr.is_none() {
-                        let star_cls_type = star_metadata.getattr("star_cls_type")?;
-                        if star_cls_type.is_none() {
-                            anyhow::bail!("Star class type not found for module: {}", handler_module_path);
-                        }
-                        let instance = star_cls_type.call1((py.None(),))?;
-                        star_metadata.setattr("star_cls", &instance)?;
-                        instance
-                    } else {
-                        star_cls_attr
-                    }
-                };
-
-                let handler_fn = handler_md.getattr("handler")?;
+                }
 
                 let py_event_obj = Py::new(py, py_event)?;
-                let coroutine = handler_fn.call1((star_instance, py_event_obj.clone_ref(py)))?;
-
-                let asyncio = py.import("asyncio")?;
-                let new_loop = asyncio.call_method0("new_event_loop")?;
-                let result = new_loop.call_method1("run_until_complete", (coroutine,));
-
+                
+                let executor = py.import("astrbot.core.star.star_handler")?;
+                let context_mod = py.import("astrbot.api.star")?;
+                let context_cls = context_mod.getattr("Context")?;
+                
+                let star_metadata_dict: Bound<'_, pyo3::types::PyDict> = star_metadata
+                    .extract()
+                    .map_err(|e| anyhow::anyhow!("Failed to extract star_metadata as dict: {}", e))?;
+                
+                let execute_fn = executor.getattr("execute_handler_async")?;
+                let result = execute_fn.call1((star_metadata_dict, handler_md, py_event_obj.clone_ref(py), context_cls));
+                
                 match result {
                     Ok(_) => {
                         let event_ref = py_event_obj.borrow(py);
@@ -597,7 +636,17 @@ class Main(star.Star):
                             if star_cls_type.is_none() {
                                 anyhow::bail!("Star class type not found for module: {}", handler_module_path);
                             }
-                            let instance = star_cls_type.call1((py.None(),))?;
+                            
+                            let context_mod = py.import("astrbot.api.star")?;
+                            let context_cls = context_mod.getattr("Context")?;
+                            let context = context_cls.call0()?;
+                            
+                            let config: Bound<'_, pyo3::types::PyDict> = star_metadata
+                                .getattr("config")?
+                                .extract()
+                                .unwrap_or_else(|_| pyo3::types::PyDict::new(py));
+                            
+                            let instance = star_cls_type.call1((&context, &config))?;
                             star_metadata.setattr("star_cls", &instance)?;
                             instance
                         } else {
@@ -612,6 +661,7 @@ class Main(star.Star):
 
                     let asyncio = py.import("asyncio")?;
                     let new_loop = asyncio.call_method0("new_event_loop")?;
+                    asyncio.call_method1("set_event_loop", (&new_loop,))?;
                     let result = new_loop.call_method1("run_until_complete", (coroutine,));
 
                     match result {
@@ -726,7 +776,17 @@ class Main(star.Star):
                             if star_cls_type.is_none() {
                                 anyhow::bail!("Star class type not found for module: {}", handler_module_path);
                             }
-                            let instance = star_cls_type.call1((py.None(),))?;
+                            
+                            let context_mod = py.import("astrbot.api.star")?;
+                            let context_cls = context_mod.getattr("Context")?;
+                            let context = context_cls.call0()?;
+                            
+                            let config: Bound<'_, pyo3::types::PyDict> = star_metadata
+                                .getattr("config")?
+                                .extract()
+                                .unwrap_or_else(|_| pyo3::types::PyDict::new(py));
+                            
+                            let instance = star_cls_type.call1((&context, &config))?;
                             star_metadata.setattr("star_cls", &instance)?;
                             instance
                         } else {
@@ -741,6 +801,7 @@ class Main(star.Star):
 
                     let asyncio = py.import("asyncio")?;
                     let new_loop = asyncio.call_method0("new_event_loop")?;
+                    asyncio.call_method1("set_event_loop", (&new_loop,))?;
                     let result = new_loop.call_method1("run_until_complete", (coroutine,));
 
                     match result {

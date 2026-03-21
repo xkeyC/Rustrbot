@@ -53,6 +53,8 @@ class Reply(BaseMessageComponent):
     """回复组件。"""
     type: str = "Reply"
     id: str = ""
+    message_str: str = ""
+    chain: list[BaseMessageComponent] = field(default_factory=list)
 
 
 @dataclass

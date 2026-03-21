@@ -15,6 +15,7 @@ from astrbot.core.star.register import register_on_llm_tool_respond as on_llm_to
 from astrbot.core.star.register import register_llm_tool as llm_tool
 from astrbot.core.star.register import register_on_plugin_loaded as on_plugin_loaded
 from astrbot.core.star.register import register_on_plugin_unloaded as on_plugin_unloaded
+from astrbot.core.star.filter import EventMessageType
 
 __all__ = [
     "command",
@@ -22,6 +23,7 @@ __all__ = [
     "regex",
     "permission_type",
     "event_message_type",
+    "EventMessageType",
     "on_llm_request",
     "on_llm_response",
     "on_waiting_llm_request",

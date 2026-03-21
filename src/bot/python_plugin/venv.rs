@@ -1,4 +1,5 @@
 use anyhow::{Context as AnyhowContext, Result};
+use pyo3::prelude::*;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tracing::{info, warn};
@@ -10,6 +11,16 @@ pub fn is_uv_available() -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
+}
+
+/// 获取 PyO3 嵌入式 Python 的可执行文件路径
+pub fn get_pyo3_python_executable() -> Result<PathBuf> {
+    Python::attach(|py| {
+        let sys = py.import("sys")?;
+        let executable: String = sys.getattr("executable")?.extract()?;
+        info!("检测到 PyO3 Python 可执行文件: {}", executable);
+        Ok(PathBuf::from(executable))
+    })
 }
 
 /// 尝试使用系统 Python 创建 venv（降级方案）
@@ -45,7 +56,7 @@ pub fn ensure_venv_with_system_python(venv_path: &Path) -> Result<PathBuf> {
 }
 
 /// 确保 Python 虚拟环境存在
-pub fn ensure_venv(venv_path: &Path, _project_root: &Path) -> Result<PathBuf> {
+pub fn ensure_venv(venv_path: &Path, _project_root: &Path, pyo3_python: Option<&Path>) -> Result<PathBuf> {
     let python_exe = get_python_executable(venv_path);
 
     if python_exe.exists() {
@@ -62,10 +73,16 @@ pub fn ensure_venv(venv_path: &Path, _project_root: &Path) -> Result<PathBuf> {
             .unwrap_or_else(|_| std::env::current_dir().unwrap())
             .join(venv_path);
 
-        let output = Command::new("uv")
-            .args(["venv", "--python", "3.12"])
-            .arg(&venv_abs)
-            .output();
+        let mut cmd = Command::new("uv");
+        cmd.args(["venv"]).arg(&venv_abs);
+        
+        // 如果提供了 PyO3 的 Python 路径，使用它
+        if let Some(py_path) = pyo3_python {
+            info!("使用 PyO3 Python: {:?}", py_path);
+            cmd.args(["--python", &py_path.to_string_lossy()]);
+        }
+
+        let output = cmd.output();
 
         match output {
             Ok(output) => {
@@ -172,7 +189,7 @@ pub fn get_python_executable(venv_path: &Path) -> PathBuf {
 pub fn get_site_packages(venv_path: &Path) -> Result<PathBuf> {
     let python = get_python_executable(venv_path);
     let output = Command::new(&python)
-        .args(["-c", "import site; print(site.getsitepackages()[0])"])
+        .args(["-c", "import site; paths = site.getsitepackages(); print(next((p for p in paths if 'site-packages' in p), paths[-1]))"])
         .output()
         .context("获取 site-packages 路径失败")?;
 
@@ -216,7 +233,22 @@ pub fn init_python_env(
     stub_path: &Path,
     project_root: &Path,
 ) -> Result<PathBuf> {
-    let python_exe = ensure_venv(venv_path, project_root)?;
+    // 获取 PyO3 嵌入式 Python 的可执行文件路径
+    let pyo3_python = get_pyo3_python_executable().ok();
+    
+    // 检查现有 venv 是否与 PyO3 Python 版本匹配
+    if venv_path.exists() {
+        if let Some(ref pyo3_path) = pyo3_python {
+            if !check_venv_python_version(venv_path, pyo3_path) {
+                warn!("现有 venv Python 版本与 PyO3 不匹配，删除并重建...");
+                if let Err(e) = std::fs::remove_dir_all(venv_path) {
+                    warn!("删除旧 venv 失败: {}", e);
+                }
+            }
+        }
+    }
+    
+    let python_exe = ensure_venv(venv_path, project_root, pyo3_python.as_deref())?;
 
     // 安装 stub 包
     install_stub_package(venv_path, stub_path, project_root)?;
@@ -238,6 +270,40 @@ pub fn init_python_env(
     setup_python_path(venv_path, stub_path)?;
 
     Ok(python_exe)
+}
+
+/// 检查 venv 的 Python 版本是否与 PyO3 匹配
+fn check_venv_python_version(venv_path: &Path, _pyo3_python: &Path) -> bool {
+    let venv_python = get_python_executable(venv_path);
+    if !venv_python.exists() {
+        return false;
+    }
+    
+    // 获取 venv Python 版本
+    let venv_version_output = Command::new(&venv_python)
+        .args(["-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"])
+        .output();
+    
+    // 获取 PyO3 Python 版本
+    let pyo3_version = Python::attach(|py| {
+        let sys = py.import("sys")?;
+        let version_info = sys.getattr("version_info")?;
+        let major: i32 = version_info.getattr("major")?.extract()?;
+        let minor: i32 = version_info.getattr("minor")?.extract()?;
+        Ok::<String, pyo3::PyErr>(format!("{}.{}", major, minor))
+    });
+    
+    match (venv_version_output, pyo3_version) {
+        (Ok(venv_out), Ok(pyo3_ver)) if venv_out.status.success() => {
+            let venv_ver = String::from_utf8_lossy(&venv_out.stdout).trim().to_string();
+            info!("venv Python: {}, PyO3 Python: {}", venv_ver, pyo3_ver);
+            venv_ver == pyo3_ver
+        }
+        _ => {
+            warn!("无法获取 Python 版本信息，假设不匹配");
+            false
+        }
+    }
 }
 
 #[cfg(test)]
@@ -311,7 +377,7 @@ mod tests {
             fs::remove_dir_all(&venv_path).ok();
         }
 
-        let result = ensure_venv(&venv_path, project_root);
+        let result = ensure_venv(&venv_path, project_root, None);
 
         // 必须成功创建（系统有 Python）
         assert!(result.is_ok(), "venv 创建应该成功: {:?}", result.err());
@@ -343,7 +409,7 @@ mod tests {
         fs::create_dir_all(python_exe_path.parent().unwrap()).unwrap();
         fs::write(&python_exe_path, "fake python").unwrap();
 
-        let result = ensure_venv(&venv_path, Path::new("."));
+        let result = ensure_venv(&venv_path, Path::new("."), None);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), python_exe_path);
 
