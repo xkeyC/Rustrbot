@@ -1,3 +1,4 @@
+pub mod admin_command;
 pub mod cache;
 pub mod command;
 pub mod context;
@@ -6,8 +7,7 @@ pub mod event;
 pub mod handler;
 pub mod llm;
 pub mod message_parser;
-pub mod tools_command;
 
+pub use admin_command::AdminCommand;
 pub use command::{CommandRegistry, HelpCommand, PingCommand};
 pub use handler::MessageHandler;
-pub use tools_command::ToolsCommand;

@@ -1,5 +1,5 @@
+use super::admin_command::AdminCommand;
 use super::event::EventContext;
-use super::tools_command::ToolsCommand;
 use super::{cache, command, llm, message_parser};
 use crate::bot::command::CommandRegistry;
 use crate::config::{AdminConfig, BaseConfig, LlmProviderConfig, PersonaConfig};
@@ -71,9 +71,9 @@ impl MessageHandler {
             }
         }
 
-        // Register tools command
-        let tools_cmd = ToolsCommand::new(tool_manager.clone(), base_config.admin.clone());
-        command_registry.register(Arc::new(tools_cmd));
+        // Register admin command
+        let admin_cmd = AdminCommand::new(tool_manager.clone());
+        command_registry.register(Arc::new(admin_cmd));
 
         // Register help command (needs to be after all commands are registered)
         let help_cmd = super::command::HelpCommand::new(&command_registry);

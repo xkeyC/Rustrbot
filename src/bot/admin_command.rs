@@ -4,34 +4,18 @@ use async_trait::async_trait;
 
 use super::command::{Command, CommandResult};
 use super::event::EventContext;
-use crate::config::AdminConfig;
 use crate::tools::ToolManager;
 
-/// Tools management command
-pub struct ToolsCommand {
+pub struct AdminCommand {
     tool_manager: Arc<ToolManager>,
-    admin_config: AdminConfig,
 }
 
-impl ToolsCommand {
-    pub fn new(tool_manager: Arc<ToolManager>, admin_config: AdminConfig) -> Self {
-        Self {
-            tool_manager,
-            admin_config,
-        }
+impl AdminCommand {
+    pub fn new(tool_manager: Arc<ToolManager>) -> Self {
+        Self { tool_manager }
     }
 
-    /// Check if user is admin
-    fn is_admin(&self, user_id: i64) -> bool {
-        let user_id_str = user_id.to_string();
-        self.admin_config
-            .admin_ids
-            .iter()
-            .any(|id| id == &user_id_str)
-    }
-
-    /// Handle tools list command
-    async fn handle_list(&self, event_ctx: &EventContext) -> CommandResult {
+    async fn handle_tools_list(&self, event_ctx: &EventContext) -> CommandResult {
         let grouped = self.tool_manager.list_tools_grouped().await;
 
         if grouped.is_empty() {
@@ -53,20 +37,18 @@ impl ToolsCommand {
         Ok(true)
     }
 
-    /// Handle tools enable command
-    async fn handle_enable(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
+    async fn handle_tools_enable(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
         if args.is_empty() {
             event_ctx
-                .send_message("用法:\n  /tools enable <工具名> - 启用单个工具\n  /tools enable --group <组名> - 启用整个工具组")
+                .send_message("用法:\n  /admin tools enable <工具名> - 启用单个工具\n  /admin tools enable --group <组名> - 启用整个工具组")
                 .await;
             return Ok(true);
         }
 
-        // Check for group mode
         if args[0] == "--group" || args[0] == "-g" {
             if args.len() < 2 {
                 event_ctx
-                    .send_message("用法: /tools enable --group <组名>")
+                    .send_message("用法: /admin tools enable --group <组名>")
                     .await;
                 return Ok(true);
             }
@@ -107,20 +89,18 @@ impl ToolsCommand {
         Ok(true)
     }
 
-    /// Handle tools disable command
-    async fn handle_disable(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
+    async fn handle_tools_disable(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
         if args.is_empty() {
             event_ctx
-                .send_message("用法:\n  /tools disable <工具名> - 禁用单个工具\n  /tools disable --group <组名> - 禁用整个工具组")
+                .send_message("用法:\n  /admin tools disable <工具名> - 禁用单个工具\n  /admin tools disable --group <组名> - 禁用整个工具组")
                 .await;
             return Ok(true);
         }
 
-        // Check for group mode
         if args[0] == "--group" || args[0] == "-g" {
             if args.len() < 2 {
                 event_ctx
-                    .send_message("用法: /tools disable --group <组名>")
+                    .send_message("用法: /admin tools disable --group <组名>")
                     .await;
                 return Ok(true);
             }
@@ -161,22 +141,24 @@ impl ToolsCommand {
         Ok(true)
     }
 
-    /// Handle tools admin-only command
-    async fn handle_admin_only(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
+    async fn handle_tools_admin_only(
+        &self,
+        args: &[&str],
+        event_ctx: &EventContext,
+    ) -> CommandResult {
         if args.len() < 2 {
             event_ctx
                 .send_message(
-                    "用法:\n  /tools admin <工具名> <true|false> - 设置工具权限\n  /tools admin --group <组名> <true|false> - 设置工具组权限",
+                    "用法:\n  /admin tools admin <工具名> <true|false> - 设置工具权限\n  /admin tools admin --group <组名> <true|false> - 设置工具组权限",
                 )
                 .await;
             return Ok(true);
         }
 
-        // Check for group mode
         if args[0] == "--group" || args[0] == "-g" {
             if args.len() < 3 {
                 event_ctx
-                    .send_message("用法: /tools admin --group <组名> <true|false>")
+                    .send_message("用法: /admin tools admin --group <组名> <true|false>")
                     .await;
                 return Ok(true);
             }
@@ -242,8 +224,7 @@ impl ToolsCommand {
         Ok(true)
     }
 
-    /// Handle tools reload command
-    async fn handle_reload(&self, event_ctx: &EventContext) -> CommandResult {
+    async fn handle_tools_reload(&self, event_ctx: &EventContext) -> CommandResult {
         match self.tool_manager.reload().await {
             Ok(()) => {
                 event_ctx.send_message("工具配置已重新加载。").await;
@@ -258,19 +239,18 @@ impl ToolsCommand {
         Ok(true)
     }
 
-    /// Handle tools help command
-    async fn handle_help(&self, event_ctx: &EventContext) -> CommandResult {
-        let help = r#"工具管理命令:
-  /tools - 显示所有已注册工具 (按组分类)
-  /tools list - 显示所有已注册工具
-  /tools enable <工具名> - 启用工具
-  /tools enable --group <组名> - 启用整个工具组
-  /tools disable <工具名> - 禁用工具
-  /tools disable --group <组名> - 禁用整个工具组
-  /tools admin <工具名> <true|false> - 设置工具权限
-  /tools admin --group <组名> <true|false> - 设置工具组权限
-  /tools reload - 重新加载工具配置
-  /tools help - 显示此帮助信息
+    async fn handle_tools_help(&self, event_ctx: &EventContext) -> CommandResult {
+        let help = r#"管理命令:
+  /admin tools - 显示所有已注册工具 (按组分类)
+  /admin tools list - 显示所有已注册工具
+  /admin tools enable <工具名> - 启用工具
+  /admin tools enable --group <组名> - 启用整个工具组
+  /admin tools disable <工具名> - 禁用工具
+  /admin tools disable --group <组名> - 禁用整个工具组
+  /admin tools admin <工具名> <true|false> - 设置工具权限
+  /admin tools admin --group <组名> <true|false> - 设置工具组权限
+  /admin tools reload - 重新加载工具配置
+  /admin tools help - 显示此帮助信息
 
 组名格式:
   mcp:<server_name> - MCP 服务器工具组
@@ -282,41 +262,53 @@ impl ToolsCommand {
 }
 
 #[async_trait]
-impl Command for ToolsCommand {
+impl Command for AdminCommand {
     fn name(&self) -> &str {
-        "tools"
+        "admin"
     }
 
     fn description(&self) -> &str {
-        "管理 LLM 工具 (查看/启用/禁用/设为仅管理员使用)"
+        "管理员命令 (仅管理员可用)"
+    }
+
+    fn admin_only(&self) -> bool {
+        true
     }
 
     async fn execute(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult {
-        // Check if admin-only commands are requested
         let subcommand = args.first().map(|s| s.to_lowercase());
-        let is_admin_cmd = matches!(
-            subcommand.as_deref(),
-            Some("enable") | Some("disable") | Some("admin") | Some("reload")
-        );
-
-        // Check admin permission for admin commands
-        if is_admin_cmd && !self.is_admin(event_ctx.msg().user_id) {
-            event_ctx
-                .send_message("权限不足，此命令仅管理员可用。")
-                .await;
-            return Ok(true);
-        }
 
         match subcommand.as_deref() {
-            None | Some("list") => self.handle_list(event_ctx).await,
-            Some("enable") => self.handle_enable(&args[1..], event_ctx).await,
-            Some("disable") => self.handle_disable(&args[1..], event_ctx).await,
-            Some("admin") => self.handle_admin_only(&args[1..], event_ctx).await,
-            Some("reload") => self.handle_reload(event_ctx).await,
-            Some("help") => self.handle_help(event_ctx).await,
+            Some("tools") | Some("t") => {
+                let tools_args = if args.len() > 1 { &args[1..] } else { &[] };
+                let tools_subcmd = tools_args.first().map(|s| s.to_lowercase());
+
+                match tools_subcmd.as_deref() {
+                    None | Some("list") | Some("l") => self.handle_tools_list(event_ctx).await,
+                    Some("enable") | Some("e") => {
+                        self.handle_tools_enable(&tools_args[1..], event_ctx).await
+                    }
+                    Some("disable") | Some("d") => {
+                        self.handle_tools_disable(&tools_args[1..], event_ctx).await
+                    }
+                    Some("admin") | Some("a") => {
+                        self.handle_tools_admin_only(&tools_args[1..], event_ctx)
+                            .await
+                    }
+                    Some("reload") | Some("r") => self.handle_tools_reload(event_ctx).await,
+                    Some("help") | Some("h") => self.handle_tools_help(event_ctx).await,
+                    _ => {
+                        event_ctx
+                            .send_message("未知的子命令，输入 /admin tools help 查看帮助。")
+                            .await;
+                        Ok(true)
+                    }
+                }
+            }
+            Some("help") | Some("h") => self.handle_tools_help(event_ctx).await,
             _ => {
                 event_ctx
-                    .send_message("未知的子命令，输入 /tools help 查看帮助。")
+                    .send_message("用法: /admin tools <子命令>\n输入 /admin tools help 查看帮助。")
                     .await;
                 Ok(true)
             }

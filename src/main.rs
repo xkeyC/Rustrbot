@@ -122,7 +122,7 @@ async fn main() {
         }
     };
 
-    let mut command_registry = CommandRegistry::new();
+    let mut command_registry = CommandRegistry::new(base_config.admin.admin_ids.clone());
     command_registry.register(Arc::new(PingCommand));
 
     let config_path = std::path::Path::new("config");

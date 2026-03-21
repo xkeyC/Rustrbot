@@ -13,17 +13,22 @@ pub type CommandResult = Result<bool>;
 pub trait Command: Send + Sync {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
+    fn admin_only(&self) -> bool {
+        false
+    }
     async fn execute(&self, args: &[&str], event_ctx: &EventContext) -> CommandResult;
 }
 
 pub struct CommandRegistry {
     commands: HashMap<String, Arc<dyn Command>>,
+    admin_ids: Vec<String>,
 }
 
 impl CommandRegistry {
-    pub fn new() -> Self {
+    pub fn new(admin_ids: Vec<String>) -> Self {
         Self {
             commands: HashMap::new(),
+            admin_ids,
         }
     }
 
@@ -46,11 +51,16 @@ impl CommandRegistry {
             .map(|(name, cmd)| (name.as_str(), cmd.description()))
             .collect()
     }
+
+    fn is_admin(&self, user_id: i64) -> bool {
+        let user_id_str = user_id.to_string();
+        self.admin_ids.iter().any(|id| id == &user_id_str)
+    }
 }
 
 impl Default for CommandRegistry {
     fn default() -> Self {
-        Self::new()
+        Self::new(vec![])
     }
 }
 
@@ -119,6 +129,13 @@ pub async fn handle(
     let args = if parts.len() > 1 { parts[1] } else { "" };
 
     if let Some(cmd) = registry.get(&cmd_name) {
+        if cmd.admin_only() && !registry.is_admin(event_ctx.msg().user_id) {
+            event_ctx
+                .send_message("权限不足，此命令仅管理员可用。")
+                .await;
+            return Ok(true);
+        }
+
         let args_vec: Vec<&str> = if args.is_empty() {
             vec![]
         } else {
