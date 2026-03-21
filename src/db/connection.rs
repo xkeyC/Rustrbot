@@ -5,6 +5,24 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tracing::info;
 
+struct Migration {
+    version: i64,
+    name: &'static str,
+    sql: &'static str,
+}
+
+impl Migration {
+    const fn new(version: i64, name: &'static str, sql: &'static str) -> Self {
+        Self { version, name, sql }
+    }
+}
+
+const MIGRATIONS: &[Migration] = &[Migration::new(
+    1,
+    "001_init",
+    include_str!("migrations/001_init.sql"),
+)];
+
 pub(crate) struct ColumnInfo {
     pub(crate) name: String,
     pub(crate) _type: String,
@@ -62,53 +80,23 @@ impl DbConnection {
     }
 
     fn run_migrations(&self) -> Result<()> {
-        let migrations_dir = Path::new("migrations");
-        if !migrations_dir.exists() {
-            info!("migrations 目录不存在，跳过迁移");
-            return Ok(());
-        }
-
         let current_version = self.get_current_version()?;
         info!("当前数据库版本: {}", current_version);
 
-        let mut migration_files: Vec<(i64, String, String)> = Vec::new();
-
-        for entry in std::fs::read_dir(migrations_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-
-            if path.extension().and_then(|s| s.to_str()) != Some("sql") {
-                continue;
-            }
-
-            if let Some(file_name) = path.file_stem().and_then(|s| s.to_str()) {
-                // 解析版本号，格式: 001_init -> 1
-                if let Some(version_str) = file_name.split('_').next()
-                    && let Ok(version) = version_str.parse::<i64>()
-                {
-                    let content = std::fs::read_to_string(&path)?;
-                    migration_files.push((version, file_name.to_string(), content));
-                }
-            }
-        }
-
-        // 按版本号排序
-        migration_files.sort_by_key(|(v, _, _)| *v);
-
         let mut executed_count = 0;
 
-        for (version, name, sql) in migration_files {
-            if version <= current_version {
+        for migration in MIGRATIONS {
+            if migration.version <= current_version {
                 continue;
             }
 
-            info!("执行迁移: {} (版本 {})", name, version);
+            info!("执行迁移: {} (版本 {})", migration.name, migration.version);
 
             let conn = self.conn.lock().unwrap();
 
             conn.execute_batch("BEGIN TRANSACTION;")?;
 
-            match conn.execute_batch(&sql) {
+            match conn.execute_batch(migration.sql) {
                 Ok(_) => {
                     let now = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -117,10 +105,10 @@ impl DbConnection {
 
                     conn.execute(
                         "INSERT INTO _migrations (version, name, executed_at) VALUES (?1, ?2, ?3)",
-                        (version, &name, now),
+                        (migration.version, migration.name, now),
                     )?;
                     conn.execute_batch("COMMIT;")?;
-                    info!("迁移 {} 完成", name);
+                    info!("迁移 {} 完成", migration.name);
                     executed_count += 1;
                 }
                 Err(e) => {
