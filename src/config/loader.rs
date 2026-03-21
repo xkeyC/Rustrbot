@@ -98,13 +98,14 @@ impl ConfigLoader {
             let entry = entry?;
             let path = entry.path();
             if path.extension().and_then(|s| s.to_str()) == Some("toml")
-                && let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    let content = std::fs::read_to_string(&path)?;
-                    let persona: PersonaConfig = toml::from_str(&content).map_err(|e| {
-                        RustrbotError::Config(format!("解析 {} 失败: {}", path.display(), e,))
-                    })?;
-                    personas.insert(stem.to_string(), persona);
-                }
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            {
+                let content = std::fs::read_to_string(&path)?;
+                let persona: PersonaConfig = toml::from_str(&content).map_err(|e| {
+                    RustrbotError::Config(format!("解析 {} 失败: {}", path.display(), e,))
+                })?;
+                personas.insert(stem.to_string(), persona);
+            }
         }
 
         Ok(personas)

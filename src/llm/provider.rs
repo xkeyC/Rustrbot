@@ -108,16 +108,17 @@ impl LlmProviderFactory {
         // 检查是否有备用状态
         if let Some(fallback_provider) = db.get_conversation_fallback_provider(conversation_id)?
             && let Some((provider_id, model_id)) = fallback_provider.split_once('/')
-                && let Ok(provider) = self.create_provider(provider_id, model_id) {
-                    info!("使用备用 provider: {}/{}", provider_id, model_id);
-                    match provider.chat(messages, 0).await {
-                        Ok(response) => return Ok(response),
-                        Err(e) => {
-                            warn!("备用 provider {}/{} 失败: {}", provider_id, model_id, e);
-                            db.clear_conversation_fallback(conversation_id)?;
-                        }
-                    }
+            && let Ok(provider) = self.create_provider(provider_id, model_id)
+        {
+            info!("使用备用 provider: {}/{}", provider_id, model_id);
+            match provider.chat(messages, 0).await {
+                Ok(response) => return Ok(response),
+                Err(e) => {
+                    warn!("备用 provider {}/{} 失败: {}", provider_id, model_id, e);
+                    db.clear_conversation_fallback(conversation_id)?;
                 }
+            }
+        }
 
         // 按顺序尝试每个 provider
         for (i, (provider_id, model_id)) in provider_list.iter().enumerate() {

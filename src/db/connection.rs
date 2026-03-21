@@ -84,10 +84,11 @@ impl DbConnection {
             if let Some(file_name) = path.file_stem().and_then(|s| s.to_str()) {
                 // 解析版本号，格式: 001_init -> 1
                 if let Some(version_str) = file_name.split('_').next()
-                    && let Ok(version) = version_str.parse::<i64>() {
-                        let content = std::fs::read_to_string(&path)?;
-                        migration_files.push((version, file_name.to_string(), content));
-                    }
+                    && let Ok(version) = version_str.parse::<i64>()
+                {
+                    let content = std::fs::read_to_string(&path)?;
+                    migration_files.push((version, file_name.to_string(), content));
+                }
             }
         }
 

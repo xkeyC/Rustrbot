@@ -1,6 +1,6 @@
 use super::event::EventContext;
-use super::{cache, command, llm, message_parser};
 use super::tools_command::ToolsCommand;
+use super::{cache, command, llm, message_parser};
 use crate::bot::command::CommandRegistry;
 use crate::config::{AdminConfig, BaseConfig, LlmProviderConfig, PersonaConfig};
 use crate::db::DbConnection;
@@ -108,8 +108,11 @@ impl MessageHandler {
         }
 
         // Example: echo tool for testing
-        let echo_tool = ToolSchema::new("echo", "回显消息，用于测试")
-            .with_string_param("message", "要回显的消息", true);
+        let echo_tool = ToolSchema::new("echo", "回显消息，用于测试").with_string_param(
+            "message",
+            "要回显的消息",
+            true,
+        );
 
         if let Err(e) = tool_manager
             .register_tool(echo_tool, ToolSource::Builtin)
@@ -156,10 +159,8 @@ impl MessageHandler {
             cache::build_group_chat_context(&self.db, &self.base_config.messages_cache, msg);
 
         // Check if user is admin for tool permissions
-        let is_admin = AdminConfig::is_admin(
-            &msg.user_id.to_string(),
-            &self.base_config.admin.admin_ids,
-        );
+        let is_admin =
+            AdminConfig::is_admin(&msg.user_id.to_string(), &self.base_config.admin.admin_ids);
 
         // Get available tools for this user
         let tools = self.tool_manager.get_openai_tools(is_admin).await;

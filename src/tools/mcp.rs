@@ -69,7 +69,8 @@ type McpClientService = RunningService<RoleClient, ()>;
 /// Custom client handler that tracks progress notifications from servers
 #[derive(Clone, Default)]
 pub struct RustrbotClientHandler {
-    progress_callbacks: Arc<RwLock<HashMap<String, Arc<dyn Fn(f64, f64, Option<String>) + Send + Sync>>>>,
+    progress_callbacks:
+        Arc<RwLock<HashMap<String, Arc<dyn Fn(f64, f64, Option<String>) + Send + Sync>>>>,
 }
 
 impl std::fmt::Debug for RustrbotClientHandler {
@@ -170,8 +171,8 @@ fn build_command(command: &str, args: &[String]) -> Command {
     {
         // Commands that are typically .cmd/.bat wrappers on Windows
         const SHELL_COMMANDS: &[&str] = &[
-            "npx", "npm", "node", "uvx", "uv", "pip", "pip3",
-            "python", "python3", "cargo", "pnpm", "yarn",
+            "npx", "npm", "node", "uvx", "uv", "pip", "pip3", "python", "python3", "cargo", "pnpm",
+            "yarn",
         ];
 
         let base = command
@@ -179,7 +180,10 @@ fn build_command(command: &str, args: &[String]) -> Command {
             .next()
             .unwrap_or(command)
             .to_lowercase();
-        let stem = base.trim_end_matches(".cmd").trim_end_matches(".exe").trim_end_matches(".bat");
+        let stem = base
+            .trim_end_matches(".cmd")
+            .trim_end_matches(".exe")
+            .trim_end_matches(".bat");
 
         if SHELL_COMMANDS.contains(&stem) {
             let mut cmd = Command::new("cmd");
@@ -225,12 +229,12 @@ impl McpClient {
         let transport = TokioChildProcess::new(cmd)
             .map_err(|e| anyhow::anyhow!("Failed to create stdio transport: {:?}", e))?;
 
-        let client = ()
-            .serve(transport)
-            .await
-            .inspect_err(|e| {
-                error!("Failed to connect to MCP server {}: {:?}", self.server_name, e);
-            })?;
+        let client = ().serve(transport).await.inspect_err(|e| {
+            error!(
+                "Failed to connect to MCP server {}: {:?}",
+                self.server_name, e
+            );
+        })?;
 
         info!("Connected to MCP server (stdio): {}", self.server_name);
 
@@ -243,7 +247,11 @@ impl McpClient {
     }
 
     /// Connect to MCP server via HTTP (Streamable HTTP / SSE)
-    pub async fn connect_http(&mut self, url: &str, headers: Option<&HashMap<String, String>>) -> Result<()> {
+    pub async fn connect_http(
+        &mut self,
+        url: &str,
+        headers: Option<&HashMap<String, String>>,
+    ) -> Result<()> {
         let mut config = StreamableHttpClientTransportConfig::with_uri(url);
 
         if let Some(headers) = headers {
@@ -260,7 +268,8 @@ impl McpClient {
                 } else {
                     tracing::warn!(
                         "{}: unsupported header '{}' - only Authorization is supported",
-                        self.server_name, key
+                        self.server_name,
+                        key
                     );
                 }
             }
@@ -268,12 +277,12 @@ impl McpClient {
 
         let transport = StreamableHttpClientTransport::from_config(config);
 
-        let client = ()
-            .serve(transport)
-            .await
-            .inspect_err(|e| {
-                error!("Failed to connect to MCP server {} via HTTP: {:?}", self.server_name, e);
-            })?;
+        let client = ().serve(transport).await.inspect_err(|e| {
+            error!(
+                "Failed to connect to MCP server {} via HTTP: {:?}",
+                self.server_name, e
+            );
+        })?;
 
         let server_info = client.peer_info();
         info!(
@@ -321,20 +330,11 @@ impl McpClient {
     }
 
     /// Call a tool on the MCP server
-    pub async fn call_tool(
-        &self,
-        tool_name: &str,
-        arguments: serde_json::Value,
-    ) -> Result<String> {
+    pub async fn call_tool(&self, tool_name: &str, arguments: serde_json::Value) -> Result<String> {
         let client_guard = self.client.read().await;
-        let client = client_guard
-            .as_ref()
-            .context("MCP client not connected")?;
+        let client = client_guard.as_ref().context("MCP client not connected")?;
 
-        let args_map = arguments
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
+        let args_map = arguments.as_object().cloned().unwrap_or_default();
 
         let call_request = CallToolRequestParams {
             meta: None,
@@ -343,15 +343,12 @@ impl McpClient {
             task: None,
         };
 
-        let result = client
-            .call_tool(call_request)
-            .await
-            .inspect_err(|e| {
-                warn!(
-                    "Tool call failed on {}: {} - {:?}",
-                    self.server_name, tool_name, e
-                );
-            })?;
+        let result = client.call_tool(call_request).await.inspect_err(|e| {
+            warn!(
+                "Tool call failed on {}: {} - {:?}",
+                self.server_name, tool_name, e
+            );
+        })?;
 
         let mut response_text = String::new();
         for content in result.content {
@@ -370,8 +367,8 @@ impl McpClient {
                     image_content.mime_type
                 ));
             } else {
-                let content_json = serde_json::to_string(&content)
-                    .unwrap_or_else(|_| format!("{:?}", content));
+                let content_json =
+                    serde_json::to_string(&content).unwrap_or_else(|_| format!("{:?}", content));
                 if !response_text.is_empty() {
                     response_text.push('\n');
                 }
@@ -444,7 +441,8 @@ impl McpClientManager {
                         let source = ToolSource::Mcp(name.clone());
                         for tool in client.get_tools() {
                             let schema = tool.to_schema();
-                            if let Err(e) = tool_manager.register_tool(schema, source.clone()).await {
+                            if let Err(e) = tool_manager.register_tool(schema, source.clone()).await
+                            {
                                 warn!(
                                     "Failed to register MCP tool {} from {}: {}",
                                     tool.name, name, e

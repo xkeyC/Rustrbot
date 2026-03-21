@@ -102,7 +102,8 @@ impl OpenAiProvider {
         tools: &[serde_json::Value],
         max_tokens: u64,
     ) -> Result<ChatCompletionResponse> {
-        self.chat_with_tools_inner(messages, tools, max_tokens, "auto").await
+        self.chat_with_tools_inner(messages, tools, max_tokens, "auto")
+            .await
     }
 
     /// Send a chat request with forced tool choice (model must call a tool)
@@ -112,7 +113,8 @@ impl OpenAiProvider {
         tools: &[serde_json::Value],
         max_tokens: u64,
     ) -> Result<ChatCompletionResponse> {
-        self.chat_with_tools_inner(messages, tools, max_tokens, "required").await
+        self.chat_with_tools_inner(messages, tools, max_tokens, "required")
+            .await
     }
 
     async fn chat_with_tools_inner(

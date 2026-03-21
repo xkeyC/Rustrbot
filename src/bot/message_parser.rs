@@ -32,9 +32,10 @@ pub fn is_at_bot(self_id: i64, msg: &Message) -> bool {
 
     for segment in &msg.message {
         if let MessageData::At(at) = segment
-            && at.qq == self_id_str {
-                return true;
-            }
+            && at.qq == self_id_str
+        {
+            return true;
+        }
     }
 
     let cq_at = format!("[CQ:at,qq={}]", self_id_str);
@@ -61,9 +62,10 @@ pub fn extract_message_content(self_id: i64, msg: &Message) -> ExtractedMessage 
 
     if let Some(captures) = RE_REPLY.captures(&text) {
         if let Some(id_match) = captures.get(1)
-            && let Ok(id) = id_match.as_str().parse::<i64>() {
-                reply_message_id = Some(id);
-            }
+            && let Ok(id) = id_match.as_str().parse::<i64>()
+        {
+            reply_message_id = Some(id);
+        }
         text = RE_REPLY.replace_all(&text, "").to_string();
     }
 

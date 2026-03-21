@@ -6,7 +6,10 @@ use crate::llm::{
     ChatMessage, ContextManager, LlmProviderFactory, MemoryManager, ToolCallRequest,
     context::manager::{ContextBuilder, GroupInfo, UserInfo},
 };
-use crate::tools::{McpClientManager, ToolManager, get_internal_tools, is_internal_tool, CHAT_COMPLETE_NAME, CHAT_CONTINUE_NAME};
+use crate::tools::{
+    CHAT_COMPLETE_NAME, CHAT_CONTINUE_NAME, McpClientManager, ToolManager, get_internal_tools,
+    is_internal_tool,
+};
 use runbot::prelude::*;
 use std::collections::HashMap;
 use tracing::{error, info};
@@ -64,9 +67,10 @@ pub async fn handle(
     let mut reference_context = None;
 
     if let Some(reply_id) = reply_message_id
-        && let Ok(Some(reply_content)) = get_reply_message_content(db, reply_id) {
-            reference_context = Some(reply_content);
-        }
+        && let Ok(Some(reply_content)) = get_reply_message_content(db, reply_id)
+    {
+        reference_context = Some(reply_content);
+    }
 
     let persona_history = build_persona_history(persona);
     let db_messages = get_db_messages_as_chat(db, &conversation_id, &context_manager)?;
@@ -272,7 +276,10 @@ async fn handle_with_tools(
 
     tracing::info!(
         "工具调用模式: provider={}/{}, internal_tools=2, external_tools={}, total={}",
-        provider_list[0].0, provider_list[0].1, tools.len(), all_tools.len()
+        provider_list[0].0,
+        provider_list[0].1,
+        tools.len(),
+        all_tools.len()
     );
 
     let mut final_response = String::new();
@@ -293,15 +300,29 @@ async fn handle_with_tools(
             .next()
             .ok_or_else(|| RustrbotError::LlmRequest("无可用响应".to_string()))?;
 
-        let has_tool_calls = choice.message.tool_calls.as_ref().is_some_and(|tc| !tc.is_empty());
+        let has_tool_calls = choice
+            .message
+            .tool_calls
+            .as_ref()
+            .is_some_and(|tc| !tc.is_empty());
         tracing::info!(
             "API 响应: has_tool_calls={}, content_len={}",
             has_tool_calls,
-            choice.message.content.as_ref().map(|c| c.len()).unwrap_or(0),
+            choice
+                .message
+                .content
+                .as_ref()
+                .map(|c| c.len())
+                .unwrap_or(0),
         );
         if let Some(ref tc) = choice.message.tool_calls {
             for t in tc {
-                tracing::info!("  tool_call: id={}, name={}, args={}", t.id, t.function.name, t.function.arguments);
+                tracing::info!(
+                    "  tool_call: id={}, name={}, args={}",
+                    t.id,
+                    t.function.name,
+                    t.function.arguments
+                );
             }
         }
 
@@ -315,10 +336,10 @@ async fn handle_with_tools(
 
             for tool_call in &tool_calls {
                 let tool_name = &tool_call.function.name;
-                
+
                 if is_internal_tool(tool_name) {
                     internal_handled = true;
-                    
+
                     // Add assistant message first
                     let tool_call_requests: Vec<ToolCallRequest> = tool_calls
                         .iter()
@@ -328,7 +349,7 @@ async fn handle_with_tools(
                             arguments: tc.function.arguments.clone(),
                         })
                         .collect();
-                    
+
                     let assistant_msg = ChatMessage::assistant_with_tool_calls(
                         choice.message.content.clone(),
                         tool_call_requests,
@@ -337,29 +358,37 @@ async fn handle_with_tools(
 
                     match tool_name.as_str() {
                         CHAT_CONTINUE_NAME => {
-                            let args: serde_json::Value = serde_json::from_str(&tool_call.function.arguments).unwrap_or_default();
-                            let content = args.get("content")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("");
-                            
+                            let args: serde_json::Value =
+                                serde_json::from_str(&tool_call.function.arguments)
+                                    .unwrap_or_default();
+                            let content =
+                                args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+
                             event_ctx.reply_message(content).await;
-                            
-                            let tool_msg = ChatMessage::tool_response(&tool_call.id, "Message sent. Please continue.");
+
+                            let tool_msg = ChatMessage::tool_response(
+                                &tool_call.id,
+                                "Message sent. Please continue.",
+                            );
                             messages.push(tool_msg);
                             tracing::info!("chat_continue: 已发送消息，继续下一轮");
                         }
                         CHAT_COMPLETE_NAME => {
-                            let args: serde_json::Value = serde_json::from_str(&tool_call.function.arguments).unwrap_or_default();
-                            let content = args.get("content")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("");
-                            
+                            let args: serde_json::Value =
+                                serde_json::from_str(&tool_call.function.arguments)
+                                    .unwrap_or_default();
+                            let content =
+                                args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+
                             let trimmed = content.trim();
                             if !trimmed.is_empty() {
                                 final_response = trimmed.to_string();
                             }
-                            
-                            let tool_msg = ChatMessage::tool_response(&tool_call.id, "Conversation completed.");
+
+                            let tool_msg = ChatMessage::tool_response(
+                                &tool_call.id,
+                                "Conversation completed.",
+                            );
                             messages.push(tool_msg);
                             tracing::info!("chat_complete: 对话结束");
                             return Ok(final_response);
@@ -405,7 +434,8 @@ async fn handle_with_tools(
                 let arguments: serde_json::Value =
                     serde_json::from_str(&tool_call.function.arguments).unwrap_or_default();
 
-                let result = execute_tool(tool_manager, mcp_manager, tool_name, arguments, event_ctx).await;
+                let result =
+                    execute_tool(tool_manager, mcp_manager, tool_name, arguments, event_ctx).await;
 
                 let tool_response = match result {
                     Ok(content) => {
@@ -426,7 +456,10 @@ async fn handle_with_tools(
         }
 
         final_response = choice.message.content.unwrap_or_default();
-        tracing::info!("模型未返回工具调用，直接返回文本响应 (len={})", final_response.len());
+        tracing::info!(
+            "模型未返回工具调用，直接返回文本响应 (len={})",
+            final_response.len()
+        );
         break;
     }
 
@@ -510,12 +543,13 @@ async fn execute_tool(
                         .unwrap_or("(无消息)");
                     Ok(format!("回显: {}", message))
                 }
-                _ => Ok(format!("工具 '{}' 执行完成。参数: {}", tool_name, arguments)),
+                _ => Ok(format!(
+                    "工具 '{}' 执行完成。参数: {}",
+                    tool_name, arguments
+                )),
             }
         }
-        ToolSource::Plugin(_) => {
-            Ok(format!("插件工具 '{}' 暂未实现。", tool_name))
-        }
+        ToolSource::Plugin(_) => Ok(format!("插件工具 '{}' 暂未实现。", tool_name)),
     }
 }
 
@@ -593,14 +627,15 @@ async fn maybe_update_memory(
     use crate::config::CompressionMode;
 
     if let CompressionMode::Summary = base_config.context.compression_mode
-        && let Ok(Some(current_memory)) = memory_manager.get_memory(db, conversation_id) {
-            let new_length = current_memory.len() + user_msg.len() + assistant_msg.len();
-            if new_length > 4096 {
-                let _summary_prompt = memory_manager
-                    .build_summary_prompt(&format!("用户: {}\n助手: {}", user_msg, assistant_msg));
-                info!("需要更新会话记忆，当前长度: {}", current_memory.len());
-            }
+        && let Ok(Some(current_memory)) = memory_manager.get_memory(db, conversation_id)
+    {
+        let new_length = current_memory.len() + user_msg.len() + assistant_msg.len();
+        if new_length > 4096 {
+            let _summary_prompt = memory_manager
+                .build_summary_prompt(&format!("用户: {}\n助手: {}", user_msg, assistant_msg));
+            info!("需要更新会话记忆，当前长度: {}", current_memory.len());
         }
+    }
 }
 
 pub fn get_conversation_id(msg: &Message) -> String {

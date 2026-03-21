@@ -189,7 +189,11 @@ impl ToolsCommand {
                 .await
             {
                 Ok(count) => {
-                    let status = if admin_only { "仅管理员" } else { "所有人" };
+                    let status = if admin_only {
+                        "仅管理员"
+                    } else {
+                        "所有人"
+                    };
                     event_ctx
                         .send_message(&format!(
                             "工具组 {} 现在{}可用 ({} 个工具)",
@@ -213,7 +217,11 @@ impl ToolsCommand {
                 .await
             {
                 Ok(true) => {
-                    let status = if admin_only { "仅管理员" } else { "所有人" };
+                    let status = if admin_only {
+                        "仅管理员"
+                    } else {
+                        "所有人"
+                    };
                     event_ctx
                         .send_message(&format!("工具 {} 现在{}可用", tool_name, status))
                         .await;
@@ -238,9 +246,7 @@ impl ToolsCommand {
     async fn handle_reload(&self, event_ctx: &EventContext) -> CommandResult {
         match self.tool_manager.reload().await {
             Ok(()) => {
-                event_ctx
-                    .send_message("工具配置已重新加载。")
-                    .await;
+                event_ctx.send_message("工具配置已重新加载。").await;
             }
             Err(e) => {
                 event_ctx

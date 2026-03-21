@@ -189,34 +189,35 @@ pub struct OpenAIMessage {
 impl From<&ChatMessage> for OpenAIMessage {
     fn from(msg: &ChatMessage) -> Self {
         let content = if msg.content.len() == 1
-            && let MessageContent::Text(text) = &msg.content[0] {
-                serde_json::Value::String(text.clone())
-            } else if msg.content.is_empty() {
-                serde_json::Value::String(String::new())
-            } else {
-                let parts: Vec<serde_json::Value> = msg
-                    .content
-                    .iter()
-                    .map(|c| match c {
-                        MessageContent::Text(text) => serde_json::json!({
-                            "type": "text",
-                            "text": text,
-                        }),
-                        MessageContent::Image { url, base64 } => {
-                            let image_url = if let Some(b64) = base64 {
-                                format!("data:image/jpeg;base64,{}", b64)
-                            } else {
-                                url.clone()
-                            };
-                            serde_json::json!({
-                                "type": "image_url",
-                                "image_url": { "url": image_url },
-                            })
-                        }
-                    })
-                    .collect();
-                serde_json::Value::Array(parts)
-            };
+            && let MessageContent::Text(text) = &msg.content[0]
+        {
+            serde_json::Value::String(text.clone())
+        } else if msg.content.is_empty() {
+            serde_json::Value::String(String::new())
+        } else {
+            let parts: Vec<serde_json::Value> = msg
+                .content
+                .iter()
+                .map(|c| match c {
+                    MessageContent::Text(text) => serde_json::json!({
+                        "type": "text",
+                        "text": text,
+                    }),
+                    MessageContent::Image { url, base64 } => {
+                        let image_url = if let Some(b64) = base64 {
+                            format!("data:image/jpeg;base64,{}", b64)
+                        } else {
+                            url.clone()
+                        };
+                        serde_json::json!({
+                            "type": "image_url",
+                            "image_url": { "url": image_url },
+                        })
+                    }
+                })
+                .collect();
+            serde_json::Value::Array(parts)
+        };
 
         // Convert tool calls if present
         let tool_calls = msg.tool_calls.as_ref().map(|calls| {

@@ -146,8 +146,8 @@ impl ToolManager {
 
     /// Load settings from file
     async fn load_settings(&self) -> Result<()> {
-        let content = std::fs::read_to_string(&self.settings_path)
-            .context("Failed to read settings file")?;
+        let content =
+            std::fs::read_to_string(&self.settings_path).context("Failed to read settings file")?;
 
         let settings: ToolSettings =
             toml::from_str(&content).context("Failed to parse settings")?;
@@ -204,8 +204,7 @@ impl ToolManager {
         let mut tools = self.tools.write().await;
 
         for (name, tool) in tools.iter_mut() {
-            let (active, admin_only) =
-                settings.get_effective_settings(name, &tool.source);
+            let (active, admin_only) = settings.get_effective_settings(name, &tool.source);
             tool.active = active;
             tool.admin_only = admin_only;
         }
@@ -289,10 +288,7 @@ impl ToolManager {
 
             // Update settings
             let mut settings = self.settings.write().await;
-            let setting = settings
-                .tool_settings
-                .entry(name.to_string())
-                .or_default();
+            let setting = settings.tool_settings.entry(name.to_string()).or_default();
             setting.enabled = Some(true);
             drop(settings);
 
@@ -312,10 +308,7 @@ impl ToolManager {
 
             // Update settings
             let mut settings = self.settings.write().await;
-            let setting = settings
-                .tool_settings
-                .entry(name.to_string())
-                .or_default();
+            let setting = settings.tool_settings.entry(name.to_string()).or_default();
             setting.enabled = Some(false);
             drop(settings);
 
@@ -335,10 +328,7 @@ impl ToolManager {
 
             // Update settings
             let mut settings = self.settings.write().await;
-            let setting = settings
-                .tool_settings
-                .entry(name.to_string())
-                .or_default();
+            let setting = settings.tool_settings.entry(name.to_string()).or_default();
             setting.admin_only = Some(admin_only);
             drop(settings);
 
@@ -371,15 +361,12 @@ impl ToolManager {
 
         for (name, tool) in tools.iter() {
             let group = tool.source.to_string();
-            grouped
-                .entry(group)
-                .or_default()
-                .push(ToolInfo {
-                    name: name.clone(),
-                    source: tool.source.to_string(),
-                    active: tool.active,
-                    admin_only: tool.admin_only,
-                });
+            grouped.entry(group).or_default().push(ToolInfo {
+                name: name.clone(),
+                source: tool.source.to_string(),
+                active: tool.active,
+                admin_only: tool.admin_only,
+            });
         }
 
         grouped
